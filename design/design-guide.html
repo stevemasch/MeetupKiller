@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Meetup Killer — Design Guide v1.0</title>
+<title>Meetup Killer — Design Guide v1.1</title>
 <style>
 :root{--primary:#7565B3;--ink:#5E4FA3;--accent:#2FA39A;--rose:#C2496B;--amber:#B97F00;
 --bg:#F5F4F8;--text:#2A2833;--muted:#6F6C7D;--border:#E4E2EA;--ok:#2E7D5B;--warn:#A86A00;--err:#BE3B4D;}
@@ -39,8 +39,9 @@ a{color:var(--ink);}
 <div class="wrap">
 
 <div class="hero">
-<h1>Meetup Killer — Design Guide v1.0</h1>
-<p>Brand tokens, components, map rules and motion for the Tenerife MVP (ES / EN / DE).</p>
+<h1>Meetup Killer — Design Guide v1.1</h1>
+<p>Brand tokens, components, map rules, routes, states, i18n, accessibility and analytics for the Tenerife MVP (ES / EN / DE).</p>
+<p>Build contract: <a href="../build/05-ux-screens.md">05-ux-screens.md</a> — 27 routes, per-screen state matrices, PWA and event catalogue.</p>
 <p>Sources of truth: <a href="https://docs.google.com/document/d/1wB234vAcssOMmKKRlKAlX95eg5S83LY73Nwgaua_es4/edit">PRD v2.1 (Google Doc)</a> ·
 <a href="https://github.com/stevemasch/MeetupKiller">GitHub repo</a></p>
 </div>
@@ -78,7 +79,117 @@ a{color:var(--ink);}
 </div>
 
 <div class="card">
-<h2>2. Components</h2>
+<h2>2. Route inventory (27 routes)</h2>
+<p class="small">The build contract lives in <a href="../build/05-ux-screens.md">build/05-ux-screens.md</a>. Every route below has a purpose, an access gate, primary components and a full state matrix there; every board frame carries the screen id in this table. Ten routes come from PRD §8A; the rest close gaps named in the requirements (auth, profile, alerts, group admin, ticket detail, scanner, campaign detail, moderation item, DSA intake, error surfaces).</p>
+<table>
+<tr><th>Route</th><th>Screen id</th><th>Board</th><th>Requirements</th></tr>
+<tr><td><code>/</code></td><td>p-map · p-list</td><td>ux-01</td><td class="small">REQ-002/003/044/047</td></tr>
+<tr><td><code>/e/[id]</code></td><td>p-detail</td><td>ux-01</td><td class="small">REQ-003/004/007/028/034</td></tr>
+<tr><td><code>/e/[id]/checkout</code></td><td>p-checkout</td><td>ux-01</td><td class="small">REQ-035/037/069/070</td></tr>
+<tr><td><code>/e/[id]/manage</code></td><td>c-rsvp · c-offline</td><td>ux-02</td><td class="small">REQ-010/014/036/037</td></tr>
+<tr><td><code>/e/[id]/chat</code></td><td>c-chat</td><td>ux-02</td><td class="small">REQ-041</td></tr>
+<tr><td><code>/s/[token]</code></td><td>p-guest</td><td>ux-01</td><td class="small">REQ-040/034</td></tr>
+<tr><td><code>/tickets</code></td><td>p-wallet</td><td>ux-01</td><td class="small">REQ-034/036</td></tr>
+<tr><td><code>/tickets/[id]</code></td><td>p-ticket · p-checkin</td><td>ux-01</td><td class="small">REQ-034/035/070</td></tr>
+<tr><td><code>/login</code></td><td>p-login · c-login</td><td>ux-01 · ux-02</td><td class="small">REQ-001/073</td></tr>
+<tr><td><code>/auth/callback/[provider]</code></td><td>(no frame)</td><td>—</td><td class="small">REQ-001</td></tr>
+<tr><td><code>/me</code></td><td>u-profile · u-settings</td><td>ux-03</td><td class="small">REQ-006/012/046/048/073</td></tr>
+<tr><td><code>/me/wallet</code></td><td>u-wallet</td><td>ux-03</td><td class="small">REQ-001 · App. G</td></tr>
+<tr><td><code>/alerts</code></td><td>u-alerts</td><td>ux-03</td><td class="small">REQ-044/022</td></tr>
+<tr><td><code>/g/[id]</code></td><td>c-group-home</td><td>ux-02</td><td class="small">REQ-009/041/047/053</td></tr>
+<tr><td><code>/g/[id]/settings</code></td><td>c-settings</td><td>ux-02</td><td class="small">REQ-014/046/053</td></tr>
+<tr><td><code>/g/[id]/members</code></td><td>c-members</td><td>ux-02</td><td class="small">REQ-010/014/045/046</td></tr>
+<tr><td><code>/create</code></td><td>c-group · c-event · c-pending</td><td>ux-02</td><td class="small">REQ-009/011/039/042</td></tr>
+<tr><td><code>/scan</code></td><td>c-scan · c-scan-dupe</td><td>ux-02</td><td class="small">REQ-005/010/036</td></tr>
+<tr><td><code>/ads</code></td><td>a-build · a-report</td><td>ux-03</td><td class="small">REQ-015/019/020</td></tr>
+<tr><td><code>/ads/[id]</code></td><td>a-detail · a-fund · a-broke</td><td>ux-03</td><td class="small">REQ-016/020/021/022</td></tr>
+<tr><td><code>/moderation</code></td><td>m-queue</td><td>ux-03</td><td class="small">REQ-066/067/068</td></tr>
+<tr><td><code>/moderation/[id]</code></td><td>m-item</td><td>ux-03</td><td class="small">REQ-025/067/068</td></tr>
+<tr><td><code>/legal/terms</code></td><td>l-terms</td><td>ux-03</td><td class="small">REQ-025/055</td></tr>
+<tr><td><code>/legal/privacy</code></td><td>l-privacy</td><td>ux-03</td><td class="small">REQ-025</td></tr>
+<tr><td><code>/legal/notice</code></td><td>m-notice</td><td>ux-03</td><td class="small">REQ-025/026</td></tr>
+<tr><td><code>/404</code></td><td>p-404</td><td>ux-01</td><td class="small">—</td></tr>
+<tr><td><code>/offline</code></td><td>p-offline</td><td>ux-01</td><td class="small">REQ-036 · 7.2</td></tr>
+</table>
+</div>
+
+<div class="card">
+<h2>3. State-matrix rule</h2>
+<p class="small">No screen ships with only its happy path. Every screen declares, in this order: <b>default</b>, <b>empty</b>, <b>loading</b>, <b>error</b>, <b>offline</b>, <b>rate-limited</b>, <b>permission-denied</b>, plus <b>event-full / waitlisted</b> where supply is capped. Each state names what is on screen, the copy intent in one line, and what the user can do next. A state with no next action is a defect.</p>
+<table>
+<tr><th>State</th><th>Must answer</th><th>Example</th></tr>
+<tr><td>Empty</td><td>Which filter emptied it, and two ways out</td><td>"Nothing within 5 km for hiking this weekend" → widen to 25 km, create an alert</td></tr>
+<tr><td>Error</td><td>What happened, what we did, what retries</td><td>"Could not confirm your RSVP. Saved, retrying automatically. Retry now."</td></tr>
+<tr><td>Offline</td><td>What still works, how old the data is</td><td>"Offline. Your tickets still open at the door. Saved 14:02."</td></tr>
+<tr><td>Permission-denied</td><td>The missing role in plain words</td><td>"You do not have check-in access for this event."</td></tr>
+</table>
+<p class="small">Error copy never exposes status codes, provider names, hashes or chain identifiers. Support reference ids are the only technical string a user may see.</p>
+</div>
+
+<div class="card">
+<h2>4. i18n rule</h2>
+<p class="small">Launch locales <code>es-ES</code> (default), <code>en</code> (fallback), <code>de</code> (REQ-072). URLs use a <b>path prefix</b>: <code>/es/…</code>, <code>/en/…</code>, <code>/de/…</code>; bare <code>/</code> redirects 307 to the cookie, then <code>Accept-Language</code>, then <code>es-ES</code>. A cookie alone was rejected: it collapses every page onto one URL and breaks shareable localized links, hreflang and SEO event pages (REQ-047).</p>
+<table>
+<tr><th>Rule</th><th>Value</th></tr>
+<tr><td>Catalogue</td><td><code>messages/{es-ES,en,de}.json</code>, ICU MessageFormat, dotted namespace keys (<code>rsvp.spots_left</code>)</td></tr>
+<tr><td>hreflang</td><td><code>es-ES</code>, <code>en</code>, <code>de</code>, <code>x-default</code> → <code>/es/…</code>; prefixed URLs only in sitemaps</td></tr>
+<tr><td>Fallback</td><td>requested locale → <code>en</code> → key id (logged, never rendered to a user)</td></tr>
+<tr><td>Formats</td><td><code>Intl.*</code> for numbers, currency (EUR), dates; event timezone <code>Atlantic/Canary</code></td></tr>
+<tr><td>User content</td><td>Never machine-translated (REQ-073); rendered in the author’s language with the correct <code>lang</code> attribute</td></tr>
+</table>
+<p class="small">Locale switcher persists for 12 months in <code>mk_locale</code>, but an explicit prefix always wins, so a shared <code>/de/…</code> link opens in German.</p>
+</div>
+
+<div class="card">
+<h2>5. Accessibility — WCAG 2.1 AA</h2>
+<p class="small">AA is a release gate. Contrast ratios below are measured on the canonical tokens, not estimated. Two tint-on-tint pairs fail at body size and are fixed with darker text tokens (<code>--mk-ok-ink #1F6B4A</code>, <code>--mk-warn-ink #8A5600</code>) while the tints stay identical.</p>
+<table>
+<tr><th>Pair</th><th>Ratio</th><th>Verdict</th></tr>
+<tr><td>Ink <code>#5E4FA3</code> on white</td><td>6.72:1</td><td>AA text</td></tr>
+<tr><td>Text <code>#2A2833</code> on <code>#F5F4F8</code></td><td>13.23:1</td><td>AAA</td></tr>
+<tr><td>Muted <code>#6F6C7D</code> on white</td><td>5.10:1</td><td>AA text</td></tr>
+<tr><td>Muted on <code>#F5F4F8</code></td><td>4.66:1</td><td>AA text, thin margin</td></tr>
+<tr><td>Primary <code>#7565B3</code> on white</td><td>4.92:1</td><td>AA; never below 14px</td></tr>
+<tr><td>OK <code>#2E7D5B</code> on <code>#E2F2EA</code></td><td>4.31:1</td><td>Fails body text → <code>#1F6B4A</code> (5.56:1)</td></tr>
+<tr><td>Warn <code>#A86A00</code> on <code>#FFF0D6</code></td><td>3.95:1</td><td>Fails body text → <code>#8A5600</code> (5.48:1)</td></tr>
+<tr><td>Teal <code>#2FA39A</code> on white</td><td>3.08:1</td><td>Non-text only</td></tr>
+</table>
+<table>
+<tr><th>Surface</th><th>Requirement</th></tr>
+<tr><td>Buttons / links</td><td>44×44 px minimum, visible 2px focus ring, accessible name</td></tr>
+<tr><td>Map</td><td>Tiles decorative; an always-present “List view” is the equivalent; pins are list items</td></tr>
+<tr><td>Scanner</td><td>Camera decorative; results announced via <code>role="status"</code>/<code>"alert"</code>; manual code entry first in tab order</td></tr>
+<tr><td>Modals</td><td><code>role="dialog"</code>, focus trapped, Esc closes, focus returns to trigger</td></tr>
+<tr><td>Motion</td><td><code>prefers-reduced-motion</code> kills shimmer, sheet slides and map fly-to; opacity-only, ≤100 ms</td></tr>
+</table>
+</div>
+
+<div class="card">
+<h2>6. Analytics events</h2>
+<p class="small">One client wrapper, <code>snake_case</code> <code>object_action</code> names, envelope <code>{event, ts, session_id, user_key, locale, route, screen_id, app_version, platform}</code>. No event carries an email, phone, name, precise coordinates or ticket payload. Full catalogue and the mapping to PRD §10 in <a href="../build/05-ux-screens.md">build/05-ux-screens.md §8</a>.</p>
+<table>
+<tr><th>Event</th><th>Fires when</th><th>Key properties</th></tr>
+<tr><td><code>discovery_view / search_submitted</code></td><td class="small">Discovery renders / filters applied</td><td class="small">surface, radius, category, result_count</td></tr>
+<tr><td><code>event_view / event_card_tap</code></td><td class="small">Detail renders / result opened</td><td class="small">event_id, ticketed, position, source_type</td></tr>
+<tr><td><code>rsvp_started / rsvp_confirmed</code></td><td class="small">RSVP tapped / persisted</td><td class="small">event_id, path, latency_ms, waitlisted</td></tr>
+<tr><td><code>guest_link_viewed → guest_otp_verified → guest_rsvp_confirmed</code></td><td class="small">Guest funnel</td><td class="small">event_id, channel, seconds_since_view</td></tr>
+<tr><td><code>checkout_started / refund_rule_viewed / checkout_paid</code></td><td class="small">Paid path</td><td class="small">tier_id, face_price, fee_amount, reason_code</td></tr>
+<tr><td><code>ticket_viewed / wallet_pass_added</code></td><td class="small">Ticket opened / pass added</td><td class="small">ticket_id, offline, kind</td></tr>
+<tr><td><code>scan_result / scan_queue_flushed</code></td><td class="small">Every decode / offline sync</td><td class="small">result, latency_ms, offline, conflicts</td></tr>
+<tr><td><code>waitlist_joined / waitlist_promoted</code></td><td class="small">Waitlist transitions</td><td class="small">event_id, position, hold_minutes</td></tr>
+<tr><td><code>alert_created / alert_delivered / alert_unsubscribed</code></td><td class="small">Alert lifecycle</td><td class="small">keyword, radius, channel, lag_s</td></tr>
+<tr><td><code>ad_impression / ad_click</code></td><td class="small">Banner render / tap</td><td class="small">campaign_id, slot, viewable, billed</td></tr>
+<tr><td><code>campaign_created / campaign_funded / campaign_withdrawn</code></td><td class="small">Ads money</td><td class="small">budget, currency, amount_withdrawn</td></tr>
+<tr><td><code>report_submitted / legal_notice_submitted</code></td><td class="small">Trust intake</td><td class="small">target_type, language, anonymous, ack_ms</td></tr>
+<tr><td><code>moderation_decision</code></td><td class="small">Reviewer decides</td><td class="small">queue, action, reason_code, age_minutes</td></tr>
+<tr><td><code>auth_completed / pwa_installed / push_permission</code></td><td class="small">Account + install</td><td class="small">method, platform, result</td></tr>
+<tr><td><code>error_shown / offline_view</code></td><td class="small">Failure surfaces</td><td class="small">route, code, retry_offered, cache_age_s</td></tr>
+</table>
+<p class="small">Metric joins: guest conversion = <code>guest_rsvp_confirmed / guest_link_viewed</code>; RSVP→check-in = <code>rsvp_confirmed</code> ⋈ <code>scan_result(valid)</code>; viewable impressions = <code>ad_impression{billed:true}</code> at ≥50% pixels for ≥1 s; alert health = <code>alert_delivered.lag_s</code> against the 15-minute promise.</p>
+</div>
+
+<div class="card">
+<h2>7. Components</h2>
 <div class="grid">
 <div>
 <h3>Buttons</h3>
@@ -98,7 +209,7 @@ a{color:var(--ink);}
 </div>
 
 <div class="card">
-<h2>3. Map rules</h2>
+<h2>8. Map rules</h2>
 <table>
 <tr><th>Rule</th><th>Value</th></tr>
 <tr><td>Library</td><td><code>Leaflet 1.9.4</code> + OpenStreetMap tiles, attribution <code>© OpenStreetMap contributors</code> on every map</td></tr>
@@ -110,12 +221,14 @@ a{color:var(--ink);}
 </div>
 
 <div class="card">
-<h2>4. Voice &amp; friction rules</h2>
+<h2>9. Voice &amp; friction rules</h2>
 <p class="small">Least friction, always: guest RSVP without account; wallet invisible (no seed phrases, no gas screens); publishing stays free; every failure names the retry. Crypto words (escrow, paymaster, attestation) never appear in user-facing copy — the boards say “gasless confirm”, “funds release after the event”, “queued, retries automatically”. Owner directive, PRD-wide.</p>
 </div>
 
+
 <div class="card">
 <h2>Changelog</h2>
+<p class="small">v1.1 (2026-12-02) — added the 27-route inventory, the state-matrix rule, the i18n rule, the accessibility section with measured contrast pairs, and the analytics event list; boards ux-01/02/03 extended to 15/14/15 frames with screen ids matching routes.</p>
 <p class="small">v1.0 (2026-12-02) — rebrand from navy to light purple + grey; real Leaflet/OpenStreetMap maps with Tenerife locations; first published guide. Tracks PRD v2.1 + storyboards ux-01/02/03.</p>
 </div>
 
