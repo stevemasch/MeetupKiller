@@ -387,3 +387,15 @@ These are contradictions or missing inputs that block a task as written. Each ne
 | 13 | "MVP sized to 10k events / 100k RSVPs" against "three-city beta ... ~1k events" in the cost basis | Load target and seed target differ by an order of magnitude, so the gate test and the beta cliff disagree | Seed 10k synthetic events for the load gate, and 800 curated real listings for the beta |
 | 14 | "Advertiser ... Pre-approved via allowlist (assumption)" against "self-serve Ads Manager ... from beta" | Self-serve and allowlist are in tension and T-052 and T-057 assume different onboarding | Allowlist is a one-time business verification gate (KYB plus domain); after approval everything is self-serve |
 | 15 | "(proposed) Canonical category taxonomy ... exactly 20" and "(proposed) Tag conventions" | Both are still marked proposed, so T-006 and T-029 cannot freeze seed data or validation | Ratify the 20 categories and tag rules as canonical before T-006 lands; changes then go through the timelocked taxonomy path |
+
+## Amendment A1 — owner decisions of 2026-12-02
+
+The owner-supply checklist shrinks: two items already exist and one vendor is gone.
+
+Already held: Stripe account (Mariani Studios LLC) and Wise account. Removed from supply: the onramp application and its KYC, and the Coinbase CDP and Pimlico accounts for the fiat path, which are needed only if smart-wallet self-custody ships later.
+
+Still required: flagship domain and abuse mailbox, Supabase project, Vercel, Cloudflare, R2, Base RPC and Sepolia faucet, Vonage sender ID registration (up to 4 weeks in Spain), OpenAI moderation access, PhotoDNA agreement, and the audit budget.
+
+Epics change. E09 loses creator ad attribution and the pool claim flow, which removes about a dozen tasks. E08 gains the cost-estimate engine and the dual-rail checkout. E03 shrinks to session auth plus optional self-custody. T-046 (onramp integration) is replaced in place by T-046R: Stripe checkout session, webhook reconciliation, and a treasury-funded escrow deposit, with the same acceptance-test shape.
+
+The rate card is configuration: cost_rates and service_fee_rate are admin-editable rows, so the commercial number changes without a release and without touching the contracts.

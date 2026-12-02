@@ -532,3 +532,19 @@ Quoted: "a third-party onramp provider converts the payment and lands native USD
 ### 14.12 No disclosure of who the seller is
 
 Not stated anywhere in the PRD, but required by the marketplace information duties added to the Consumer Rights Directive by Directive 2019/2161. Resolution: checkout names the organizer as the seller, names the platform as the technical operator, and the invoice follows the same split.
+
+## Amendment A1 — owner decisions of 2026-12-02
+
+This amendment supersedes 2.2, 2.3, 3 and the payout rail in 4.
+
+The fiat rail is Stripe on the existing Mariani Studios LLC account, which already exists alongside a Wise account (PRD OD-1, R-19). The buyer pays by card in EUR; Stripe settles to the operator; the platform deposits the USDC equivalent into escrow from its own float. No onramp vendor is integrated in the MVP. Section 2.1 stays as the evaluation record and as the post-MVP option.
+
+Crypto rail: USDC on Base transferred from a non-custodial wallet directly into escrow, with the buyer paying gas. No smart-wallet requirement and no paymaster sponsorship on this path.
+
+Refunds follow the rail used: Stripe refund for card orders, on-chain transfer to the paying address for crypto orders. Mixed events refund each buyer on that buyer's rail, and the refund matrix in section 4 keeps its tiers.
+
+FX and float: the operator carries EUR to USDC exposure between card settlement and deposit, so the rate card includes a 1 percent buffer, and the estimate shows a 15 minute quote that is refreshed rather than stored as a promise.
+
+Custody position: the platform holds no user crypto and no user keys. Card funds are the operator's own money from a completed ticket sale, not client deposits, which keeps custody licensing out of scope; counsel to confirm that characterisation before launch.
+
+Payout: creators receive USDC to an address they control. Fiat payout through Wise stays manual and stays a later step.

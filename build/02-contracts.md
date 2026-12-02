@@ -762,3 +762,15 @@ Never in the checklist: pausing refunds. If a pause ever blocks `claimRefund`, t
 **G-13 — D.7's cost table has the right total for the wrong reasons, and one multiplier is misapplied.** D.7 totals "~21k txns ~$169" but omits ticket mints and per-fill settlement (together 47% of true cost) while overstating the three flows it does count by 30–73%; recomputed total is $207 across ~32,000 txns (§8.1). The takeaway's "batching saves 5–10x" is true of total transaction count (5.7×) but is attached to the RSVP flow, where it is 100× in count. **Resolution:** corrected table and split claim in §8.1. The strategic conclusion (infra dominates) survives.
 
 **G-14 — Single-use ticket nonce vs offline scanning.** REQ-034 requires a "single-use nonce" and REQ-036 requires "offline-capable validation… with sequenced sync". Two offline scanners can both accept the same QR before either syncs; the chain cannot prevent it. **Resolution:** on-chain `redeem` is strictly single-use and idempotent per `scanHash`; offline scanners must gossip a per-device nonce ledger and are documented as best-effort, with the on-chain redeem as the authoritative record (§2.4).
+
+## Amendment A1 — owner decisions of 2026-12-02
+
+This amendment supersedes 4.3, 4.4 and the creator-payee half of 5.
+
+Ad revenue is 100 percent platform (PRD R-18). Every settle leaf pays FeeSplit with the treasury as payee. There is no creator payee, so organizerOf(payee) validation, creatorPool, closeEpoch and claimPoolShare are deleted from the contract scope, from the settlement math and from the test matrix. What was split 5/95 is now a 100/0 route into the treasury, with cost recovery handled as an off-chain accounting split of what the treasury receives.
+
+The ticket service fee is a rate card, not a constant (PRD R-20): percent of gross plus a per-ticket amount plus a per-event amount, read from scope config at accrual time. Default proposal is 3 percent plus EUR 0.35 per paid ticket plus EUR 3.00 per event. feeReserve still accrues at mint and releases only on clean completion, exactly as R-02 describes.
+
+Unchanged and still binding: two-phase settlement, the 24 hour dispute window, oracle key epochs, the proportional daily settlement bound, immutable custody with upgradeable policy, and the test matrix minus the pool tests.
+
+Gas impact: removing the pool claim removes one user-facing path, so the section 8 total drops slightly; settlement is unchanged because fills still settle in batches.

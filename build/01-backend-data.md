@@ -896,3 +896,21 @@ Each item quotes the conflicting fragment and states the ruling the build follow
 14. Appendix G completeness. G.1 is labelled the data model but omits attendance, waitlist, orders, refunds, payouts, creatives, impressions, frequency caps, moderation queues, appeals, blocklist, transparency chain, webhook endpoints, push subscriptions, follows, invites, dues, waivers, solo match, verification badges, lead consents, media consents, taxonomy, sources and dedupe keys. Ruling: §1 replaces G.1 entirely; G.2 on-chain structs still stands.
 
 15. Waitlist granularity. REQ-037 promotes per tier with an expiring hold, but the shipped Event schema only has event-level capacity. Ruling: capacity exists on both event and tier; the waitlist is keyed by event plus tier (null for free events) and the promoter never promotes across tiers.
+
+## Amendment A1 — owner decisions of 2026-12-02
+
+This amendment supersedes the fee fields in 1.9, the ad settlement assumptions in 3.x, and the retention note in 9.
+
+Ad revenue is 100 percent platform (PRD R-18). Fill records carry platform_share_bps = 10000 and no creator payee; drop any creator pool, epoch or claim table from the draft, and drop creator_payee validation from the settlement job.
+
+Three new tables, absent from sections 1.1 to 1.15, must be created in the first migration set.
+
+cost_rates (id uuid pk, version int unique, effective_from timestamptz, chain_fixed_usdc numeric(12,6), chain_per_ticket_usdc numeric(12,6), sms_unit_eur numeric(6,4), media_unit_eur numeric(6,4), classification_unit_eur numeric(6,4), infra_per_event_eur numeric(8,2), human_per_event_eur numeric(8,2), card_pct numeric(5,4), card_fixed_eur numeric(6,2), fx_buffer_pct numeric(5,4), note text, created_by uuid, created_at timestamptz). Admin-written, versioned, never updated in place; a new row per change.
+
+event_cost_estimates (id uuid pk, event_id uuid fk, rate_card_version int, computed_at timestamptz, chain_usdc numeric(12,6), messaging_eur numeric(10,2), media_eur numeric(10,2), classification_eur numeric(10,2), infra_eur numeric(10,2), human_eur numeric(10,2), card_eur numeric(10,2), total_eur numeric(12,2), total_usdc numeric(18,6), fx_rate numeric(12,6), fx_quoted_at timestamptz, forecast_fee_eur numeric(12,2), gap_eur numeric(12,2), resolution text check (resolution in ('none','raise_price','prepay_card','prepay_usdc')), index on (event_id, computed_at desc)). Immutable per computation; the newest row is what the publish screen shows.
+
+payments (id uuid pk, order_id uuid fk, rail text check (rail in ('stripe_card','usdc_wallet')), stripe_payment_intent_id text null, payer_address bytea null, amount_gross_eur numeric(12,2), amount_usdc numeric(18,6), fx_rate numeric(12,6), fx_quoted_at timestamptz, deposit_tx_hash bytea null, refund_rail text null, refunded_at timestamptz null, reconciled_at timestamptz null, unique (stripe_payment_intent_id), unique (deposit_tx_hash)).
+
+Fee configuration: service_fee_rate rows (scope_type, scope_id, pct, per_ticket_eur, per_event_eur, effective_from), read by the quoting service and mirrored on-chain; changing a number is an admin write, never a deploy.
+
+Auth and identity: attestation subjects are hashed identifiers (subject_hash bytea) and profiles.wallet_address becomes nullable, because the fiat path never creates a user wallet. Guest tickets stay bound to the verified contact hash.
