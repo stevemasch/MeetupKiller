@@ -1,10 +1,10 @@
 openapi: 3.1.0
 info:
   title: Meetup Killer API
-  version: 1.0.0
+  version: 1.1.0
   description: |
-    Flagship REST API for Meetup Killer (PRD v2.1, section 6 API contracts,
-    decisions D-01..D-13; canonical contract signatures D.3; data model
+    Flagship REST API for Meetup Killer (PRD v3.0, section 6 API contracts,
+    decision register D-01..D-13 defined in section 6.1; canonical contract signatures D.3; data model
     Appendix G). Base URL: {BASE_URL}/v1. JSON only. Money is integer USDC
     base units (6dp). Time is RFC3339 UTC with milliseconds. Geo is WGS84
     lat/lng at 6dp. Auth is a 30-day sliding bearer session; the wallet is
