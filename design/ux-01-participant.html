@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Meetup Killer - Participant - Storyboard</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/snowpact/html-flow-board@main/flowboard.css">
+<script src="https://cdn.jsdelivr.net/gh/snowpact/html-flow-board@main/flowboard.js"></script>
+<style>
+:root{--mk-primary:#1F3B61;--mk-bg:#F6F7F9;--mk-text:#16202E;--mk-muted:#5B6B80;--mk-border:#E2E7EE;--mk-ok:#1E7E46;--mk-warn:#9A5B00;--mk-err:#B3261E;}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--mk-bg);color:var(--mk-text);}
+.mk-top{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#1F3B61;color:#fff;border-radius:12px;margin-bottom:10px;font-weight:700;font-size:15px;}
+.mk-top small{font-weight:400;opacity:.8;font-size:11px;}
+.mk-search{background:#fff;border:1px solid #E2E7EE;border-radius:12px;padding:8px 10px;font-size:13px;color:#5B6B80;margin-bottom:8px;}
+.mk-map{background:#DCE6F2;border-radius:12px;min-height:150px;position:relative;padding:10px;margin-bottom:8px;overflow:hidden;}
+.mk-pin{position:absolute;background:#1F3B61;color:#fff;font-size:11px;font-weight:700;border-radius:12px;padding:4px 8px;}
+.mk-ad{border:1px dashed #E2E7EE;background:#FFF8E6;border-radius:12px;padding:8px;font-size:12px;margin-bottom:8px;}
+.mk-cta{background:#1F3B61;color:#fff;border-radius:12px;text-align:center;padding:11px;font-weight:700;font-size:14px;margin-top:8px;}
+.mk-ghost{background:#fff;border:1px solid #1F3B61;color:#1F3B61;border-radius:12px;text-align:center;padding:10px;font-weight:600;font-size:13px;margin-top:8px;}
+.mk-note{font-size:11px;color:#5B6B80;margin-top:6px;line-height:1.45;}
+.mk-row{display:flex;gap:8px;}.mk-row>div{flex:1;}
+.mk-badge{display:inline-block;font-size:10px;font-weight:700;border-radius:999px;padding:2px 8px;background:#E8EEF6;color:#1F3B61;}
+.mk-badge.ok{background:#E3F3E8;color:#1E7E46;}.mk-badge.warn{background:#FFF0D6;color:#9A5B00;}.mk-badge.err{background:#FBE3E1;color:#B3261E;}
+.mk-qr{background:#fff;border:2px solid #1F3B61;border-radius:12px;min-height:120px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#1F3B61;font-weight:700;margin:8px 0;}
+.mk-field{border:1px solid #E2E7EE;border-radius:12px;padding:8px 10px;font-size:13px;background:#fff;margin:4px 0;}
+.mk-skel{background:#E7ECF3;border-radius:8px;height:12px;margin:6px 0;}
+.mk-err-box{background:#FDECEA;border:1px solid #F5B5B0;border-radius:12px;padding:10px;font-size:12px;color:#B3261E;}
+.mk-ok-box{background:#E7F5EB;border:1px solid #A9DDBB;border-radius:12px;padding:10px;font-size:12px;color:#1E7E46;}
+.mk-warn-box{background:#FFF4DC;border:1px solid #ECD194;border-radius:12px;padding:10px;font-size:12px;color:#9A5B00;}
+.mk-tabs{display:flex;gap:6px;margin-bottom:8px;}.mk-tab{flex:1;text-align:center;font-size:11px;font-weight:700;padding:7px;border-radius:12px;background:#EDF1F7;color:#5B6B80;}.mk-tab.on{background:#1F3B61;color:#fff;}
+.mk-small{font-size:11px;color:#5B6B80;line-height:1.5;}
+h4.mk-h{margin:0 0 6px;font-size:14px;}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+FlowBoard.init({
+  container: '#app',
+  project: {
+    name: `Meetup Killer - Participant`,
+    epics: [
+      { id: 'discover', label: `Discover`, color: '#1F3B61' },
+      { id: 'rsvp', label: `Event + RSVP`, color: '#2E7D6F' },
+      { id: 'ticket', label: `Ticket + check-in`, color: '#6B4FA1' },
+      { id: 'states', label: `System states`, color: '#8A6D00' },
+    ],
+    screens: [
+    { id: 'p-map', title: `01 Discover map`, epic: 'discover', epics: ['discover'], preset: 'custom', format: 'phone', notes: `REQ-002 map viewport plus radius 1/5/25/50 km, ranked distance then time. REQ-003 sponsored slot carries ad label.`, content: `<div class="mk-top">Meetup Killer <small>Tenerife</small></div><div class="mk-search">Search events near me - radius 5 km</div><div class="mk-tabs"><div class="mk-tab on">Map</div><div class="mk-tab">List</div><div class="mk-tab">Calendar</div></div><div class="mk-map"><div class="mk-pin" style="top:18px;left:20px;">Sunset hike</div><div class="mk-pin" style="top:60px;left:120px;background:#fff;color:#1F3B61;border:1px solid #1F3B61;">Beach cleanup</div><div class="mk-pin" style="top:100px;left:50px;">Salsa night</div><div class="mk-small" style="position:absolute;bottom:8px;left:10px;">Pins fuzzy about 100 m until RSVP</div></div><div class="mk-ad"><span class="mk-badge">AD</span> <b>Dive school</b> - 2 km - Sponsored</div><div class="mk-small">12 events within 5 km - ranked by distance, then start time</div>` },
+    { id: 'p-list', title: `02 Results list`, epic: 'discover', epics: ['discover'], preset: 'custom', format: 'phone', notes: `List alternative to map. Ad slot labelled per REQ-003.`, content: `<div class="mk-top">Near you <small>5 km</small></div><div class="mk-search">hiking - this weekend - filters</div><div class="mk-field"><b>Sunset hike - Anaga</b><br><span class="mk-small">Sat 17:30 - 1.2 km - 14 going</span></div><div class="mk-field"><b>Beach cleanup - Teresitas</b><br><span class="mk-small">Sun 10:00 - 2.4 km - 31 going</span></div><div class="mk-ad"><span class="mk-badge">AD</span> <b>Surf camp trial</b> - matches hiking + 10 km</div><div class="mk-field"><b>Salsa night - La Laguna</b><br><span class="mk-small">Fri 21:00 - 4.1 km - 48 going</span></div>` },
+    { id: 'p-detail', title: `03 Event detail`, epic: 'rsvp', epics: ['rsvp','discover'], preset: 'custom', format: 'phone', notes: `REQ-003 title, desc, pin+address, time, group, count, ad label. One-tap RSVP, gasless.`, content: `<h4 class="mk-h">Sunset hike - Anaga</h4><div><span class="mk-badge ok">Sat 17:30</span> <span class="mk-badge">14 going</span></div><div class="mk-map" style="min-height:90px;"><div class="mk-small">Map pin + trailhead road, La Laguna - exact address shown after RSVP</div></div><div class="mk-small">Hosted by <b>Trail Tenerife</b> - 4.8 rep - 26 events</div><div style="font-size:12px;margin:4px 0;">Easy coastal walk, 6 km. Bring water. Ends at sunset viewpoint.</div><div class="mk-row"><div class="mk-cta">RSVP Yes</div><div class="mk-ghost">No</div></div><div class="mk-note">Free event - gasless confirm - cancel free until start</div>` },
+    { id: 'p-guest', title: `04 Guest SMS RSVP`, epic: 'rsvp', epics: ['rsvp'], preset: 'custom', format: 'phone', notes: `REQ-040 logged-out share-link RSVP via phone or email, no install, no wallet. Ticket by link plus calendar file.`, content: `<h4 class="mk-h">You are invited</h4><div class="mk-small">Sunset hike - Sat 17:30 - via share link</div><div class="mk-field">+34 6__ ___ ___</div><div class="mk-cta">Text me the code</div><div class="mk-field">Code: _ _ _ _</div><div class="mk-cta">Confirm RSVP</div><div class="mk-note">No app, no account needed. Ticket arrives by link + calendar file. Repeat guests are invited to create a login later.</div>` },
+    { id: 'p-wallet', title: `05 Ticket wallet`, epic: 'ticket', epics: ['ticket','rsvp'], preset: 'custom', format: 'phone', notes: `REQ-034/035 every confirmed RSVP mints ticket with signed QR, single-use nonce. In-app plus email.`, content: `<div class="mk-top">My tickets <small>2 upcoming</small></div><div class="mk-field"><b>Sunset hike</b> <span class="mk-badge ok">GOING</span><br><span class="mk-small">Sat 17:30 - Anaga trailhead</span><div class="mk-qr">QR - SUNSET-8F31 - tap to enlarge</div></div><div class="mk-field"><b>Salsa night</b> <span class="mk-badge warn">WAITLIST 3</span><br><span class="mk-small">Fri 21:00 - auto-promote with expiring hold</span></div><div class="mk-note">Tickets validate offline at the door. Duplicates rejected.</div>` },
+    { id: 'p-checkin', title: `06 Check-in confirmation`, epic: 'ticket', epics: ['ticket'], preset: 'custom', format: 'phone', notes: `REQ-005/036/023 organizer scans QR, attendance verified, reputation +10 in next batch.`, content: `<div class="mk-ok-box"><b>Checked in - 17:42</b><br>Sunset hike - attendance verified</div><div class="mk-field"><b>Reputation +10</b><br><span class="mk-small">Verified attendance - applied in next hourly batch - score 132</span></div><div class="mk-cta">Rate + photos</div><div class="mk-ghost">Back to tickets</div><div class="mk-note">No-show without cancel before start costs -5. Organizer scan is source of truth.</div>` },
+    { id: 'p-empty', title: `07 Empty results`, epic: 'states', epics: ['states','discover'], preset: 'custom', format: 'phone', notes: `Empty state teaches next step: widen radius, follow alert.`, content: `<h4 class="mk-h">Nothing this weekend</h4><div class="mk-small">No events within 5 km for hiking, Sat-Sun.</div><div class="mk-cta">Widen to 25 km</div><div class="mk-ghost">Follow hiking + 10 km alerts</div><div class="mk-note">Alerts land within 15 min of a matching publish.</div>` },
+    { id: 'p-loading', title: `08 Loading skeleton`, epic: 'states', epics: ['states'], preset: 'custom', format: 'phone', notes: `Skeleton target p50 under 300 ms; cached geo index with staleness banner if indexer lags.`, content: `<div class="mk-top">Near you <small>loading</small></div><div class="mk-skel" style="height:34px;border-radius:12px;"></div><div class="mk-skel" style="height:120px;border-radius:12px;"></div><div class="mk-skel"></div><div class="mk-skel" style="width:70%;"></div><div class="mk-skel"></div><div class="mk-small">Cached results - synced 40 s ago</div>` },
+    { id: 'p-error', title: `09 Error and offline queue`, epic: 'states', epics: ['states'], preset: 'custom', format: 'phone', notes: `Sequencer or paymaster outage: reads cached, writes queued with idempotency key, replay on recovery. Zero silent loss.`, content: `<div class="mk-err-box"><b>Could not confirm RSVP</b><br>Network busy - your RSVP is queued and will retry automatically.</div><div class="mk-field"><b>Sunset hike</b> <span class="mk-badge warn">QUEUED</span><br><span class="mk-small">Idempotency key kept 24 h - no double booking</span></div><div class="mk-cta">Retry now</div><div class="mk-note">Reads keep working from cache. Writes fail closed with explicit retry.</div>` },
+    { id: 'p-full', title: `10 Event full + waitlist`, epic: 'states', epics: ['states','rsvp'], preset: 'custom', format: 'phone', notes: `At capacity: capped count, waitlist position, auto-promote with expiring hold per REQ-037.`, content: `<div class="mk-warn-box"><b>This event is full</b><br>60 / 60 spots - waitlist open</div><div class="mk-cta">Join waitlist - you are 4</div><div class="mk-note">If a spot opens you get an expiring ticket hold. Cancel anytime until start; count updates in under 5 s.</div><div class="mk-ghost">Find similar events</div>` }
+    ],
+    arrows: [
+    { from: 'p-map', to: 'p-list', label: `Browse list`, kind: 'main' },
+    { from: 'p-list', to: 'p-detail', label: `Open event`, kind: 'main' },
+    { from: 'p-map', to: 'p-detail', label: `Tap pin`, kind: 'main' },
+    { from: 'p-detail', to: 'p-guest', label: `RSVP via share link, logged out`, kind: 'main', dashed: true },
+    { from: 'p-detail', to: 'p-wallet', label: `RSVP Yes, ticket minted`, kind: 'main' },
+    { from: 'p-wallet', to: 'p-checkin', label: `Door scan, verified`, kind: 'main' },
+    { from: 'p-list', to: 'p-empty', label: `No matches`, kind: 'nav', dashed: true },
+    { from: 'p-list', to: 'p-loading', label: `Slow network`, kind: 'nav', dashed: true },
+    { from: 'p-detail', to: 'p-error', label: `Confirm fails, queued`, kind: 'nav', dashed: true },
+    { from: 'p-detail', to: 'p-full', label: `At capacity`, kind: 'nav', dashed: true },
+    { from: 'p-full', to: 'p-wallet', label: `Promoted, ticket issued`, kind: 'nav' }
+    ],
+  },
+});
+</script>
+</body>
+</html>
