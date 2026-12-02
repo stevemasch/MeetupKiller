@@ -6,29 +6,32 @@
 <title>Meetup Killer - Creator - Storyboard</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/snowpact/html-flow-board@main/flowboard.css">
 <script src="https://cdn.jsdelivr.net/gh/snowpact/html-flow-board@main/flowboard.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>.mk-leaf{height:150px;border-radius:12px;margin-bottom:8px;z-index:0;background:#E4E1F0;}.leaflet-container{border-radius:12px;font-family:inherit;font-size:11px;}</style>
 <style>
-:root{--mk-primary:#1F3B61;--mk-bg:#F6F7F9;--mk-text:#16202E;--mk-muted:#5B6B80;--mk-border:#E2E7EE;--mk-ok:#1E7E46;--mk-warn:#9A5B00;--mk-err:#B3261E;}
+:root{--mk-primary:#7565B3;--mk-ink:#5E4FA3;--mk-accent:#2FA39A;--mk-rose:#C2496B;--mk-amber:#B97F00;--mk-bg:#F5F4F8;--mk-text:#2A2833;--mk-muted:#6F6C7D;--mk-border:#E4E2EA;--mk-ok:#2E7D5B;--mk-warn:#A86A00;--mk-err:#BE3B4D;}
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--mk-bg);color:var(--mk-text);}
-.mk-top{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#1F3B61;color:#fff;border-radius:12px;margin-bottom:10px;font-weight:700;font-size:15px;}
+.mk-top{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#5E4FA3;color:#fff;border-radius:12px;margin-bottom:10px;font-weight:700;font-size:15px;}
 .mk-top small{font-weight:400;opacity:.8;font-size:11px;}
-.mk-search{background:#fff;border:1px solid #E2E7EE;border-radius:12px;padding:8px 10px;font-size:13px;color:#5B6B80;margin-bottom:8px;}
-.mk-map{background:#DCE6F2;border-radius:12px;min-height:150px;position:relative;padding:10px;margin-bottom:8px;overflow:hidden;}
-.mk-pin{position:absolute;background:#1F3B61;color:#fff;font-size:11px;font-weight:700;border-radius:12px;padding:4px 8px;}
-.mk-ad{border:1px dashed #E2E7EE;background:#FFF8E6;border-radius:12px;padding:8px;font-size:12px;margin-bottom:8px;}
-.mk-cta{background:#1F3B61;color:#fff;border-radius:12px;text-align:center;padding:11px;font-weight:700;font-size:14px;margin-top:8px;}
-.mk-ghost{background:#fff;border:1px solid #1F3B61;color:#1F3B61;border-radius:12px;text-align:center;padding:10px;font-weight:600;font-size:13px;margin-top:8px;}
-.mk-note{font-size:11px;color:#5B6B80;margin-top:6px;line-height:1.45;}
+.mk-search{background:#fff;border:1px solid #E4E2EA;border-radius:12px;padding:8px 10px;font-size:13px;color:#6F6C7D;margin-bottom:8px;}
+.mk-map{background:#E4E1F0;border-radius:12px;min-height:150px;position:relative;padding:10px;margin-bottom:8px;overflow:hidden;}
+.mk-pin{position:absolute;background:#5E4FA3;color:#fff;font-size:11px;font-weight:700;border-radius:12px;padding:4px 8px;}
+.mk-ad{border:1px dashed #E4E2EA;background:#FFF8E6;border-radius:12px;padding:8px;font-size:12px;margin-bottom:8px;}
+.mk-cta{background:#5E4FA3;color:#fff;border-radius:12px;text-align:center;padding:11px;font-weight:700;font-size:14px;margin-top:8px;}
+.mk-ghost{background:#fff;border:1px solid #5E4FA3;color:#5E4FA3;border-radius:12px;text-align:center;padding:10px;font-weight:600;font-size:13px;margin-top:8px;}
+.mk-note{font-size:11px;color:#6F6C7D;margin-top:6px;line-height:1.45;}
 .mk-row{display:flex;gap:8px;}.mk-row>div{flex:1;}
-.mk-badge{display:inline-block;font-size:10px;font-weight:700;border-radius:999px;padding:2px 8px;background:#E8EEF6;color:#1F3B61;}
-.mk-badge.ok{background:#E3F3E8;color:#1E7E46;}.mk-badge.warn{background:#FFF0D6;color:#9A5B00;}.mk-badge.err{background:#FBE3E1;color:#B3261E;}
-.mk-qr{background:#fff;border:2px solid #1F3B61;border-radius:12px;min-height:120px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#1F3B61;font-weight:700;margin:8px 0;}
-.mk-field{border:1px solid #E2E7EE;border-radius:12px;padding:8px 10px;font-size:13px;background:#fff;margin:4px 0;}
-.mk-skel{background:#E7ECF3;border-radius:8px;height:12px;margin:6px 0;}
-.mk-err-box{background:#FDECEA;border:1px solid #F5B5B0;border-radius:12px;padding:10px;font-size:12px;color:#B3261E;}
-.mk-ok-box{background:#E7F5EB;border:1px solid #A9DDBB;border-radius:12px;padding:10px;font-size:12px;color:#1E7E46;}
-.mk-warn-box{background:#FFF4DC;border:1px solid #ECD194;border-radius:12px;padding:10px;font-size:12px;color:#9A5B00;}
-.mk-tabs{display:flex;gap:6px;margin-bottom:8px;}.mk-tab{flex:1;text-align:center;font-size:11px;font-weight:700;padding:7px;border-radius:12px;background:#EDF1F7;color:#5B6B80;}.mk-tab.on{background:#1F3B61;color:#fff;}
-.mk-small{font-size:11px;color:#5B6B80;line-height:1.5;}
+.mk-badge{display:inline-block;font-size:10px;font-weight:700;border-radius:999px;padding:2px 8px;background:#ECE9F7;color:#5E4FA3;}
+.mk-badge.ok{background:#E2F2EA;color:#2E7D5B;}.mk-badge.warn{background:#FFF0D6;color:#A86A00;}.mk-badge.err{background:#FBE7EA;color:#BE3B4D;}
+.mk-qr{background:#fff;border:2px solid #5E4FA3;border-radius:12px;min-height:120px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#5E4FA3;font-weight:700;margin:8px 0;}
+.mk-field{border:1px solid #E4E2EA;border-radius:12px;padding:8px 10px;font-size:13px;background:#fff;margin:4px 0;}
+.mk-skel{background:#E7E4F0;border-radius:8px;height:12px;margin:6px 0;}
+.mk-err-box{background:#FCEDEF;border:1px solid #F2B9C4;border-radius:12px;padding:10px;font-size:12px;color:#BE3B4D;}
+.mk-ok-box{background:#E2F2EA;border:1px solid #A9DCC3;border-radius:12px;padding:10px;font-size:12px;color:#2E7D5B;}
+.mk-warn-box{background:#FFF4DC;border:1px solid #ECD194;border-radius:12px;padding:10px;font-size:12px;color:#A86A00;}
+.mk-tabs{display:flex;gap:6px;margin-bottom:8px;}.mk-tab{flex:1;text-align:center;font-size:11px;font-weight:700;padding:7px;border-radius:12px;background:#ECEAF2;color:#6F6C7D;}.mk-tab.on{background:#5E4FA3;color:#fff;}
+.mk-small{font-size:11px;color:#6F6C7D;line-height:1.5;}
 h4.mk-h{margin:0 0 6px;font-size:14px;}
 </style>
 </head>
@@ -40,15 +43,15 @@ FlowBoard.init({
   project: {
     name: `Meetup Killer - Creator`,
     epics: [
-      { id: 'onboard', label: `Login + wallet`, color: '#1F3B61' },
-      { id: 'publish', label: `Create + publish`, color: '#2E7D6F' },
-      { id: 'operate', label: `Operate event`, color: '#6B4FA1' },
-      { id: 'money', label: `Money + offline`, color: '#8A6D00' },
+      { id: 'onboard', label: `Login + wallet`, color: '#5E4FA3' },
+      { id: 'publish', label: `Create + publish`, color: '#2FA39A' },
+      { id: 'operate', label: `Operate event`, color: '#C2496B' },
+      { id: 'money', label: `Money + offline`, color: '#B97F00' },
     ],
     screens: [
     { id: 'c-login', title: `01 Login, wallet invisible`, epic: 'onboard', epics: ['onboard'], preset: 'custom', format: 'phone', notes: `REQ-001 email/social login, passkey smart wallet auto-provisioned, no seed phrase. 30-day sliding session.`, content: `<div class="mk-top">Welcome back</div><h4 class="mk-h">Log in to organize</h4><div class="mk-field">you@example.com</div><div class="mk-cta">Continue with email</div><div class="mk-ghost">Continue with Google</div><div class="mk-note">Your wallet is created silently behind this login. No seed phrase, no gas screens, ever. Sessions stay signed in 30 days.</div>` },
     { id: 'c-group', title: `02 Create group (5 fields)`, epic: 'publish', epics: ['publish'], preset: 'custom', format: 'phone', notes: `REQ-009 + REQ-039 max 5 required fields, template assist. Group owns namespace; co-organizers later.`, content: `<h4 class="mk-h">New group - step 1 of 2</h4><div class="mk-small">Template: <b>Recurring hike club</b> - change</div><div class="mk-field">Name: Trail Tenerife</div><div class="mk-field">Category: Outdoors</div><div class="mk-field">Home: La Laguna, Tenerife</div><div class="mk-field">Description (short)</div><div class="mk-cta">Continue to event</div><div class="mk-note">5 fields max. Co-organizer roles after creation.</div>` },
-    { id: 'c-event', title: `03 Publish event (5 fields)`, epic: 'publish', epics: ['publish','onboard'], preset: 'custom', format: 'phone', notes: `REQ-009 + REQ-039 + REQ-011 title/desc/geo/time/capacity; pre-publish classifiers; flagged goes pending with reason.`, content: `<h4 class="mk-h">New event - step 2 of 2</h4><div class="mk-field">Title: Sunset hike</div><div class="mk-field">Where: Anaga trailhead pin + address</div><div class="mk-field">When: Sat 17:30 - 20:00</div><div class="mk-field">Spots: 60 - tiers in next step</div><div class="mk-cta">Publish - live in about 60 s</div><div class="mk-note">Automatic safety check runs first. If flagged, status shows pending review with the reason.</div>` },
+    { id: 'c-event', title: `03 Publish event (5 fields)`, epic: 'publish', epics: ['publish','onboard'], preset: 'custom', format: 'phone', notes: `REQ-009 + REQ-039 + REQ-011 title/desc/geo/time/capacity; pre-publish classifiers; flagged goes pending with reason.`, content: `<h4 class="mk-h">New event - step 2 of 2</h4><div class="mk-field">Title: Sunset hike</div><div class="mk-field">Where: Anaga trailhead pin + address</div><div class="mk-leaf" id="map-venue" style="height:110px;"></div><div class="mk-field">When: Sat 17:30 - 20:00</div><div class="mk-field">Spots: 60 - tiers in next step</div><div class="mk-cta">Publish - live in about 60 s</div><div class="mk-note">Automatic safety check runs first. If flagged, status shows pending review with the reason.</div>` },
     { id: 'c-pending', title: `04 Pending review`, epic: 'publish', epics: ['publish'], preset: 'custom', format: 'phone', notes: `REQ-011 flagged items unpublished, human queue, appeal path. Fail-closed, never fail-open publish.`, content: `<div class="mk-warn-box"><b>Pending review</b><br>Sunset hike - image check needs a human look. Median review under 4 h.</div><div class="mk-field"><b>Status:</b> <span class="mk-badge warn">PENDING</span><br><span class="mk-small">You can edit details while you wait. Nothing is public yet.</span></div><div class="mk-ghost">Edit and resubmit</div><div class="mk-note">Unclassified content never publishes. Appeals route to the same queue.</div>` },
     { id: 'c-rsvp', title: `05 RSVP list + waitlist`, epic: 'operate', epics: ['operate','publish'], preset: 'custom', format: 'phone', notes: `REQ-010 view, cap/waitlist, remove spammers. Counts eventually consistent under 5 s.`, content: `<div class="mk-top">Sunset hike <small>manage</small></div><div class="mk-tabs"><div class="mk-tab on">Going 58/60</div><div class="mk-tab">Waitlist 6</div><div class="mk-tab">No-shows</div></div><div class="mk-field"><b>Maria G.</b> <span class="mk-badge ok">VERIFIED before</span></div><div class="mk-field"><b>Jonas P.</b> <span class="mk-badge">NEW</span></div><div class="mk-field"><b>Lucia F.</b> <span class="mk-badge warn">WAITLIST 1</span></div><div class="mk-cta">Cap at 60 - waitlist on</div>` },
     { id: 'c-scan', title: `06 Door scan check-in`, epic: 'operate', epics: ['operate'], preset: 'custom', format: 'phone', notes: `REQ-010/036 scan QR or enter code; offline-capable signed validation; duplicates rejected; sequenced sync.`, content: `<h4 class="mk-h">Scan tickets</h4><div class="mk-qr">Camera viewfinder - point at guest QR</div><div class="mk-field">Or enter code: ______</div><div class="mk-ok-box"><b>Maria G. - valid - 59 checked in</b><br><span class="mk-small">Duplicate scans rejected - works offline, syncs later</span></div><div class="mk-note">Check-in window: start minus 30 min to end plus 60 min. Late scans marked unverified.</div>` },
@@ -70,6 +73,11 @@ FlowBoard.init({
     ],
   },
 });
+;(function(){
+function mk(id,view,zoom,markers,circle){var el=document.getElementById(id);if(!el||typeof L==='undefined')return;try{var m=L.map(id,{scrollWheelZoom:false,dragging:false,zoomControl:false}).setView(view,zoom);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(m);(markers||[]).forEach(function(s){L.marker([s[0],s[1]]).addTo(m).bindTooltip(s[2]);});if(circle){L.circle(circle,{radius:5000,color:'#7565B3',weight:2,fillOpacity:0.08}).addTo(m);}setTimeout(function(){m.invalidateSize();},400);}catch(e){}}
+mk('map-venue',[28.55,-16.18],12,[[28.55,-16.18,'Anaga trailhead']]);
+})();
+
 </script>
 </body>
 </html>

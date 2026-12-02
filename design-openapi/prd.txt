@@ -1,0 +1,1903 @@
+﻿Meetup Killer — PRD v2.1
+
+
+Field
+	Value
+	Owner
+	Steve Mariani (PM/PO)
+	Status
+	v2.1 — decisions + expert batch 2026-12-01
+	Date
+	2026-12-01
+	Stakeholders
+	Participants, Creators (organizers), Advertisers
+	Target release
+	MVP: Meetup core + ads marketplace together
+	Chains
+	Base (action chain) · Ethereum L1 (treasury/fee ownership anchor) · Solana post-PMF
+	Companion research
+	chain-comparison.md, MODERATION-RESEARCH.md
+	
+
+
+
+Storyboards
+Clickable UX flowboards — open a board right in the browser (it loads the flowboard CDN from the internet). Flow notes sit alongside each board in the MeetupKiller repo.
+* Participant track (board, flow notes): discover with map, event detail, RSVP with guest SMS path, ticket wallet with QR, check-in confirmation.
+* Creator track (board, flow notes): 5-field publish, RSVP list with waitlist, QR scan check-in, tiers with escrow-hold messaging.
+* Ads & moderation track (board, flow notes): fixed-price campaign builder, aggregate-only reports, moderation review queue with 1 h illegal-content SLA.
+1. Problem & Context
+
+
+Meetup.com charges organizers subscription fees while participants get a dated discovery experience: weak geo search, no-shows with no consequence, and no open marketplace for local advertisers to reach intent-rich audiences. Centralized platforms can delist groups/events unilaterally and capture all ad value.
+
+
+Meetup Killer is a decentralized IRL event platform (groups, geo events, RSVP) with an advertiser keyword/geo bidding marketplace as its only monetization. The protocol is permissionless; the flagship frontend is compliant. Blockchain is maximally abstracted: no wallet setup for users (invisible email/social login, gasless transactions).
+
+
+Scale assumption (explicit assumption): MVP targets ~10k events + ~100k RSVPs. Per chain-comparison.md, a batched on-chain design keeps Base costs under ~$100 per 110k actions; a naive 1-tx-per-RSVP design costs ~$880 on Base and must be avoided.
+
+
+2. Goals & Non-Goals
+
+
+Goals:
+
+
+1. Ship MVP combining Meetup core (groups, geo events, RSVP) AND the ads bidding marketplace + ticketing in one release — no ads-less MVP. DECIDED 2026-12-01: ads + ticketing on day 1 with a self-serve Ads Manager (campaign create, price/cost controls, keyword/geo distribution, escrow funding, reporting) so the platform self-sustains from launch with minimal founder subsidy.
+2. Participant can discover a nearby event and RSVP in <60 seconds with zero crypto concepts exposed (no seed phrase, no gas).
+3. Creator can publish a geo-tagged event and verify attendance with QR/code check-in.
+4. Advertiser can bid on keyword + geo radius, lock budget in escrow, and get verified impression/attendance reporting.
+5. Protocol captures a fee on every ad fill and every paid-ticket purchase via on-chain fee-split (ads default 5%, tickets default 1% minimal — assumption; both adjustable per event type/category/tags/geo; governance TBD — see OQ-1). Ticketing is first-class: every RSVP or payment mints a scannable QR ticket (see REQ-034–036).
+6. Illegal content (CSAM, terrorism, etc.) is filtered at the flagship client/indexer layer with a published takedown path; protocol stores hashes/pointers only, never raw blobs.
+
+
+Non-Goals (v0.1):
+
+
+1. No Solana expansion (post-PMF lane only).
+2. No decentralized jury/staking moderation in MVP (centralized queue + classifiers only).
+3. No native mobile apps in MVP (responsive web only — assumption).
+4. No user-run sequencer/validator network in MVP.
+
+
+3. Users & Personas
+
+
+Persona
+	Operates / consumes
+	Permissions / tenancy notes
+	Participant (attendee)
+	Discovers events, RSVPs, checks in
+	Invisible smart wallet auto-provisioned on email/social login; can RSVP/check-in gaslessly via paymaster
+	Creator (organizer)
+	Creates groups, publishes events, manages RSVPs, checks in attendees
+	Owns group namespace; can grant co-organizer roles; reputation accrues per verified event
+	Advertiser
+	Creates campaigns, bids keyword/geo, funds escrow, views reports
+	Pre-approved via allowlist (assumption); funds USDC escrow; sees aggregate reporting only, no attendee PII
+	Moderator (internal)
+	Triages classifier flags, community reports, legal takedowns
+	Access to human review queue; writes to signed blocklist; no protocol-level delete capability
+	Protocol treasury
+	Receives 5% fee-split automatically
+	Owned by L1-anchored contract (assumption: multisig/governance TBD)
+	
+
+
+
+4. Scope & Requirements (Functional)
+
+
+Participant surface:
+
+
+* REQ-001 (P0): Participant can sign up/login with email or social account; system auto-provisions an invisible smart wallet (e.g. passkey-backed, e.g. Coinbase Smart Wallet pattern) with no seed phrase shown. Rationale: zero crypto onboarding friction.
+* REQ-002 (P0): Participant can search/discover events by map viewport + radius (e.g. 1/5/25/50 km), keyword/category, and date range; results rank by distance then start time. Rationale: geo is the core discovery axis. (proposed) Canonical category taxonomy (flat, exactly 20, one required per group/event; does not renumber REQs): 1. Senderismo y Naturaleza / Hiking & Outdoors; 2. Playas y Mar / Beach & Sea (surf, buceo, kayak); 3. Ciclismo y Running / Cycling & Running; 4. Deportes de Equipo / Team Sports; 5. Fitness y Bienestar / Fitness & Wellness (yoga, pilates); 6. Musica en Vivo / Live Music; 7. Fiestas y Carnaval / Fiestas & Carnival (romerias, verbenas); 8. Cultura y Arte / Culture & Arts; 9. Gastronomia y Vino / Food & Wine; 10. Vida Nocturna / Nightlife; 11. Clases y Talleres / Classes & Workshops; 12. Idiomas / Language Exchange; 13. Tecnologia / Tech & Startups; 14. Negocios y Networking / Business & Networking; 15. Familia y Ninos / Family & Kids; 16. Comunidad y Voluntariado / Community & Volunteering; 17. Astronomia / Stargazing & Astronomy; 18. Baile / Dance; 19. Juegos y Social / Games & Social; 20. Espiritualidad / Spirituality. Slugs: lowercase ASCII (e.g. fiestas-carnaval). ES label primary, EN label secondary; search matches either. Storyboard: participant track (board, flow notes).
+* REQ-003 (P0): Participant can view event detail (title, description, location pin + address, time, group, attendee count, ad label where applicable) and RSVP Yes/No with one tap; RSVP is gasless (paymaster-sponsored). Rationale: core Meetup loop.
+* REQ-004 (P0): Participant can cancel RSVP up to event start; cancellation updates attendee count within 5 s. Rationale: accurate headcount.
+* REQ-005 (P0): Participant can check in at event via QR scan or organizer-entered code; check-in creates a pending attendance record. Rationale: feeds reputation + ad verification.
+* REQ-006 (P1): Participant can see own reputation score and history (verified attendances, no-shows). Rationale: trust + anti-flake incentive.
+* REQ-007 (P1): Participant can report an event/ad (spam, scam, illegal, unsafe) with reason + optional evidence; receives acknowledgment within 60 s. Rationale: community signal into moderation queue.
+* REQ-008 (P2): Participant can subscribe to per-user content filters / third-party filter lists (hide categories/keywords). Rationale: client-side user choice (Mastodon-style).
+
+
+Creator surface:
+
+
+* REQ-009 (P0): Creator can create a group (name, description, category/tags, home geo) and publish a geo-tagged event (title, description, lat/lng + address, start/end, capacity, category/tags). Media stored off-chain (IPFS/hosted + content hash pinned on-chain record). Rationale: core supply side. (proposed) Tag conventions: exactly 1 canonical category (required) plus up to 5 free-form tags per group/event; tag input suggests existing tags first but allows new ones; tags stored lowercase, hyphen-separated, max 30 chars each, in the author's language (ES, EN, or DE) with no auto-translation in MVP; banned-keyword blocklist (REQ-019) rejects prohibited tags with a reason code; duplicate/case-variant tags merge at write time. Storyboard: creator track (board, flow notes).
+* REQ-010 (P0): Creator can manage RSVP list (view, cap/waitlist when full, remove spammers) and check in attendees (scan QR or enter code). Rationale: IRL operations.
+* REQ-011 (P0): Every event/ad publish passes automated pre-publish classifiers (text + image incl. CSAM-hash screening) before appearing in flagship discovery; flagged items route to human queue, not auto-published. Rationale: illegal-content filtering at client layer.
+* REQ-012 (P1): Creator accrues reputation: verified completed event with ≥1 checked-in attendee adds points; cancelled-spam or removed-for-violation event subtracts. Rationale: supply quality.
+* REQ-013 (P1): Creator can promote own event by buying a keyword/geo bid (same rails as advertisers). Rationale: self-serve demand boost.
+* REQ-014 (P2): Creator can appoint co-organizers with scoped roles (publish, check-in, no delete-group). Rationale: group ops.
+
+
+Advertiser surface:
+
+
+* REQ-015 (P0): Advertiser can create a campaign (name, landing URL, creative, keyword set, geo targeting: radius around point and/or category/geo tags, max bid, daily/total budget in USDC). Rationale: demand input. Format (DECIDED 2026-12-01): flat static banner — image + optional text + click-through URL; no animation, stacking, or expandables in MVP. (proposed) Keyword match rule for search and ad targeting (REQ-017 clearing): normalized exact match only in MVP — lowercase, accent/diacritic-folded, per-language light stemming (ES/EN/DE plurals and gender variants folded, e.g. senderismo/senderismos, hike/hiking); a campaign matches when at least one campaign keyword equals the event category slug or any event tag/search token after the same normalization AND geo overlaps; no typo/fuzzy tolerance in MVP (typo tolerance explicitly out of scope until post-MVP). (proposed) Taxonomy governance: founder/PM (Steve) owns the canonical category list; categories are append-mostly — additions allowed at any time via timelocked parameter change (same mechanism as OQ-1 fee changes), removals/renames only at a quarterly taxonomy review with alias redirect (old slug resolves to replacement, never breaks); tag folksonomy needs no approval but blocklisted tags are enforced at write time; promotion of a frequent free-form tag to suggested-tag status decided at the same quarterly review.
+* REQ-016 (P0): Advertiser can fund campaign escrow in USDC (card/fiat onramp where available); budget locks in on-chain ad-escrow contract on Base. Rationale: trustless spend.
+* REQ-017 (P0): System runs keyword/geo bid clearing: eligible campaigns match event search/discovery context (keyword + geo overlap + tags); highest effective bid wins the slot; clearing is deterministic and auditable. Rationale: the monetization engine. Pricing start (DECIDED 2026-12-01): fixed price = platform costs + 200% markup; cost inputs and markup % are admin-changeable; auction clearing comes later via the same admin switch. Measurement default (proposed): a billable impression counts only on viewable render of the flat static banner (image + optional text + click URL): >=50% of banner pixels in viewport for >=1 continuous second, logged once per slot fill via idempotent impression key. A slot fill rendered off-screen or scrolled past in <1s counts as served (logged, not billed). Spend debits only on billable impressions at the fixed price (platform costs + 200 percent markup, integer USDC base units). Errors return { code: string, message: string } with code impression_not_viewable for non-billed serves. Banner slot placement (proposed): flat static banner (image + optional text + click URL) renders in exactly two surfaces: (a) search/discovery list: max 1 banner slot per 10 event results, placed after the 3rd result, labeled as ad; (b) event detail: max 1 banner slot below the event description/above attendee count, labeled as ad. No other MVP surfaces carry banners; no stacking, animation, or expandable formats. Storyboard: ads & moderation track (board, flow notes).
+* REQ-018 (P0): On every ad fill, protocol fee-split routes 5% of spend to the protocol treasury contract and the remainder per payout rules (assumption: remainder to event creator/host revenue share — see OQ-3); fee % is adjustable per category/geo/tags by authorized parameter (assumption: governance TBD). Rationale: only monetization, adjustable economics.
+* REQ-019 (P0): Advertiser creatives pass advertiser allowlist + banned-category/keyword blocklist + landing-page scan before serving; rejected creatives return a reason code. Rationale: brand safety + regulatory story. Proposed default (proposed): allowlist approval checks — (1) verified business identity + landing-domain ownership; (2) banned-category/keyword screen; (3) landing-page scan (malware/phishing/deception); (4) creative compliance (ad label, no attendee-PII claims). Decision SLA: 2 business days standard, 24 h fast-track during three-city beta (escrow funding per REQ-016 unlocks only after approval). Applies from beta through 10k-event / 100k-RSVP scale.
+* REQ-020 (P1): Advertiser can view aggregate reports (impressions, clicks, verified attendances attributed, spend, remaining escrow) with no attendee PII. Rationale: measurable ROI without privacy breach. Click rule (proposed): a click counts on a distinct user-activated tap on the flat static banner that navigates to the campaign click URL. Default dedupe: one countable click per user per campaign per 30 minutes; double-taps, programmatic/bot traffic, and navigations failing URL validation are logged but excluded. Errors return { code: string, message: string } with code click_invalid for excluded events. Attributed verified attendance rule (proposed): an attributed verified attendance = a billable impression or countable click for event E (or its promoted group) followed by an RSVP for E and a verified ticket-QR check-in (REQ-036 scan, duplicate scans rejected) where impression occurred <=7 days before RSVP or click occurred <=14 days before RSVP. Attribution is last-touch per anonymized user key, joined only as aggregate counts with no attendee PII leaving the platform. Outside-window or unverified (late/out-of-window, no-show) check-ins do not attribute.
+* REQ-021 (P1): Advertiser can pause/campaign-withdraw unspent escrow at any time; withdrawal settles within one L2 confirmation window. Rationale: trust.
+* REQ-022 (P2): Advertiser can set frequency caps per user/event (assumption). Rationale: anti-spam UX. Frequency-cap defaults (proposed): per-user cap 3 billable impressions per campaign per 24h and 1 countable click attribution per campaign per 30 min window; per-event cap 1 banner slot per page view (search list and event detail each show at most their single slot). Caps are advertiser-lowerable only in MVP; clearing skips capped campaigns deterministically.
+
+
+Cross-cutting / reputation / moderation:
+
+
+* REQ-023 (P0): Reputation ledger: verified attendance (organizer-confirmed check-in) increases participant score; no-show (RSVP Yes + no check-in + no cancellation before start) decreases it; scores are batched on-chain as attestations (e.g. EAS-style, ~100/batch, never 1-tx-per-RSVP). Rationale: cost control + sybil-resistant trust.
+* REQ-024 (P0): Raw content blobs (images, descriptions, media) live OFF-CHAIN; on-chain records hold content hashes/pointers only. Rationale: keeps illegal bytes off the base chain; enables client-layer deindexing.
+* REQ-025 (P0): Legal-takedown path: published contact + DMCA/DSA intake → hash/ID blocklist entry in a signed append-only log consumed by flagship client/indexer; transparency log publicly readable. Rationale: safe-harbor compliance without touching protocol.
+* REQ-026 (P1): Flagship client geo-blocks or hides blocklisted events/ads within 1 hour of blocklist entry (assumption: SLA target — see OQ-4).
+Moderation console (REQ-066–068)
+* REQ-066 (P1): Moderator console — queue views (proposed): internal console shows four queues (pre-publish classifier flags per REQ-011, community reports per REQ-007, legal takedowns per REQ-025, creator appeals) with filters by severity, city, category, and age, oldest-first default. Rationale: one triage surface for all moderation input. Screens: ads & moderation track (board, flow notes).
+* REQ-067 (P1): Moderator console — actions (proposed): from any queued item a moderator can approve-to-publish, reject-with-reason-code, hide-from-flagship, append hash/ID to the signed blocklist per REQ-025, or escalate to legal review; every action writes reviewer ID + timestamp to the transparency log, and rejections/appeals notify the creator with the reason. Rationale: auditable decisions, no silent takedowns.
+* REQ-068 (P1): Moderator console — SLAs (proposed): confirmed-illegal (e.g. CSAM-hash match) items never publish and confirmed items hit the blocklist immediately with flagship hide within 1 h of blocklist append per REQ-026/OQ-4; standard classifier-flag queue median decision <4 h; community reports first decision <24 h; creator appeals decided <48 h. Rationale: safety-critical items move fastest, everything else has a binding clock.
+* Aggregation supply (REQ-027–033)
+* REQ-027 (P0): System can ingest an external event from a licensed API or public structured feed (iCal/RSS/sitemap/schema.org) and store a normalized record: title, description excerpt, start/end, lat/lng + address, price band, source URL, source name, fetched-at timestamp. Rationale: aggregation supply pipeline.
+* REQ-028 (P0): Every aggregated listing displays source attribution and a canonical deep link; RSVP/pay actions route outbound to the source platform. Rationale: legal + trust; conversion happens where inventory lives.
+* REQ-029 (P0): Dedupe/merge: the same real-world event arriving from multiple sources (or submitted natively AND ingested) resolves to one canonical record with source ranking (native > licensed API > structured feed > submission). Rationale: one map pin per real event.
+* REQ-030 (P1): Freshness: each source has a re-crawl/refresh SLA by tier (APIs near-real-time, feeds daily, submissions on publish); expired/cancelled events auto-unlist within 24 h of detection. Rationale: stale listings destroy trust.
+* REQ-031 (P1): Outbound conversion tracking: clicks, outbound RSVP/payment intents per source and per event, attributed without attendee PII leaving the platform. Rationale: measures aggregation value + affiliate billing base.
+* REQ-032 (P2): Affiliate/referral monetization: where a source platform offers partner rev-share (assumption: terms vary per platform), outbound conversions settle monthly; this is a second revenue line beside the 5% ad fee (rate TBD per partner — see OQ-6). Rationale: aggregation pays for itself.
+* REQ-033 (P2): Long-tail submission lane: any user can submit a local event URL (e.g. ayuntamiento fiesta program); system extracts structured data, queues for classifier + human review, then publishes as an aggregated listing. Rationale: capture supply no platform has.Agentic collection requirements:
+Ticketing surface:
+* REQ-034 (P0): Every confirmed RSVP (free or paid) mints a ticket record with a unique signed QR payload (event-scoped, single-use nonce); ticket visible in-app and emailable. Rationale: verifiable entry, no-show loop closed. Screens: participant track (board, flow notes).
+* REQ-035 (P0): Paid events sell tickets in-app (card and fiat-onramp where available; gasless); purchase settles instantly and mints the ticket; protocol fee routes at purchase via fee-split (default. Rationale: ticketing revenue share. 1% minimal, adjustable per event type/category/tags/geo — assumption) Funds and payout (DECIDED 2026-12-01): 100% of ticket funds stay in on-chain escrow until clean event completion, then release to creator; errors/cancellation trigger buyer refunds (see REQ-069–071). Creator payout stays on-chain for MVP; fiat/card intake settles via a founding-entity bank account (manual, no automated offramp).
+* REQ-036 (P0): Venue check-in is ticket-QR scan (organizer app/camera, offline-capable validation of the signed payload with sequenced sync); duplicate scans rejected; each valid scan marks attendance verified. Rationale: closes the no-show loop, feeds reputation (REQ-023).
+* REQ-037 (P1): Organizer can define ticket tiers (e.g. early-bird/standard), per-tier capacity, and transfer/refund rules; waitlist auto-promotes with an expiring ticket hold. Rationale: standard ticketing operations.
+* REQ-038 (P2): Ticket transfer between users recorded on-ledger, capped at face value (assumption); above-face resale blocked by contract rule (assumption). Rationale: anti-scalping trust.
+Ticket refunds & launch locales (REQ-069–073)
+* REQ-069 (P1): Organizer-cancel auto-refund (proposed): if the organizer cancels a paid event, or the event ends with zero verified check-ins and no organizer attestation of completion, all buyers are auto-refunded full face value from ticket escrow within 7 days, protocol ticket fee included (no fee kept on cancelled events). Rationale: ticket funds stay 100 percent in escrow until clean event completion; errors/cancellation refund buyers.
+* REQ-070 (P1): Attendee-cancel rule defaults (proposed): each ticket tier carries organizer-set refund rules chosen at creation; platform default is full refund until 48 h before start, 50 percent until 24 h before, no refund after; organizers may set stricter or looser windows but the rule is shown pre-purchase and immutable after first sale. Rationale: buyer expectations fixed before money moves.
+* REQ-071 (P1): No-show no refund (proposed): a buyer who neither cancels per REQ-070 nor checks in per REQ-036 receives no refund, and their share settles to the organizer net of the REQ-035 fee-split on event completion. Rationale: closes the refund loop; no-shows cost the buyer, not the organizer.
+* REQ-072 (P1): Launch locales (proposed): MVP ships in Spanish (es-ES), English (en), and German (de) — the languages of launch-city users (Santa Cruz de Tenerife, Puerto de la Cruz, Adeje); default locale is Spanish (es-ES) with browser-locale detection offering a one-tap switch on first visit. Rationale: launch users speak Spanish, English, German.
+* REQ-073 (P1): Locale switcher + fallback (proposed): persistent language switcher in header/footer on every page; English is the fallback for missing strings; user choice persists across sessions; all user-generated content stays in its authored language (no MVP machine translation). Rationale: explicit control beats auto-detect lock-in.
+* Adoption & growth (REQ-039–055)
+* REQ-039 (P1): Friction-free creation — idea → published event or recurring group in ≤2 minutes with ≤5 required fields, assisted by templates (one-off, recurring series, sports fixture, class, fiesta). Rationale: adopts Luma's 2-minute bar + RA promoter-tooling lesson; every extra field is organizer churn (A.17 gap 2). Acceptance hint: moderated usability test — median first-time creation <2 min; required-field count ≤5; template coverage ≥5 types.
+* REQ-040 (P0): Zero-friction guest RSVP — any public event RSVP-able from a share link via phone-number or email verification with no app install and no wallet/account prerequisite; ticket delivered by link + .ics/calendar add; repeat guests prompted to upgrade to full login (REQ-001). Rationale: adopts Partiful/Luma conversion mechanics; removes #1 attendance funnel drop. Acceptance hint: logged-out link→RSVP success rate instrumented; guest RSVP path completes with zero auth/session prerequisite; calendar file validates in Google/Apple Calendar.
+* REQ-041 (P1): Per-group/event lightweight chat — one thread per group plus per-event thread, text-only in MVP, mute-by-default with @-mention override, organizer slow-mode + delete; explicitly simpler-than-Discord (no servers/roles/bots/voice in MVP). Rationale: adopts Discord/Heylo persistence table-stakes without Discord overwhelm. Acceptance hint: message send→fanout <3 s at MVP scale; default-muted verified by client test; moderation actions (delete/slow-mode) scoped to REQ-014 roles.
+* REQ-042 (P1): Recurring-group monetization + vertical depth — native dues/memberships (monthly/seasonal tiers), digital waivers (signed at RSVP), rosters with caps, recurring time slots, per-tier capacity, attendance history export. Rationale: adopts Heylo waivers/dues, Mighty ~$48/mo dues proof, OpenSports rosters/slots as first-class core (not plugins). Acceptance hint: organizer creates dues tier + waiver in creation flow; RSVP blocked until waiver signed; dues settle via REQ-035 rails at ≤1% fee.
+* REQ-043 (P1): Solo-join + auto-match mode — per-event "come solo" toggle; system suggests/ seats compatible small groups (4–6) from solo opt-ins using interest + language + geo signals; organizer-less bootstrap events allowed in launch cities with a designated host rotation. Rationale: adopts Bumble newcomer demand + Timeleft seat-me-with-people liquidity without Timeleft's centralized venue/seating cost. Acceptance hint: solo opt-in → match notification before event start; match-group show-up rate tracked as §10 metric; no staff-venue dependency in path.
+* REQ-044 (P1): Follow-and-alert subscriptions — user follows keyword + geo radius + category (e.g. "hiking + 10 km", artist, team) and receives push/email within 15 min of a matching native publish or REQ-027/033 ingestion. Rationale: adopts Bandsintown's best-in-category alert mechanic generalized beyond music; turns aggregation into retained demand. Acceptance hint: alert created → matching test event triggers notification <15 min; unsubscribe one-tap; alert volume rate-limited per REQ-022 spirit.
+* REQ-045 (P1): Organizer reach + lightweight CRM — free unlimited broadcasts and reminders (email/SMS/push via gift/limits abuse-gated) to own group members with RSVP-nudge automation (T-7d/T-24h/T-2h), guest-list export (CSV), contact history, and calendar-sync landing for every event; no pay-to-reach-own-members and no invite caps. Rationale: adopts Partiful blasts, Luma CRM/calendar, Circle email while eliminating Facebook's decay and LinkedIn's 1,000/wk caps. Acceptance hint: broadcast to 1,000-member group delivers with no fee line; reminder cadence configurable; export round-trips member IDs without exposing PII to third parties.
+* REQ-046 (P0): Portable groups, members, and reputation — every group offers one-click full export (member list with consent receipts, event history, content hashes) and import; membership + reputation attestations (REQ-023) verifiable by third-party clients running independent indexers. Rationale: structural differentiator (A.17 gap 3); eliminates rented-audience lock-in across Meta/Meetup/Circle/Mighty and makes fee honesty enforceable by exit. Acceptance hint: export file validates against published schema; third-party indexer resolves membership + reputation from on-chain attestations without flagship API.
+* REQ-047 (P1): SEO-indexed public discovery pages — every public event and group renders a server-side indexable page (unique URL, schema.org/Event markup, geo + category long-tail) honoring the OQ-7 canonical policy (canonical-to-source for aggregated listings). Rationale: adopts Meetup/AllEvents/10times SEO moat; fixes Evvnt invisibility. Acceptance hint: sample pages pass rich-results validation; aggregated pages carry canonical-to-source + attribution per REQ-028; crawl budget measured in Search Console.
+* REQ-048 (P2): Organizer and venue verification badges — lightweight KYO (know-your-organizer) + venue-affiliation checks with visible badges and municipio/neighborhood scoping; rules defined pre-MVP per OQ-5. Rationale: adopts Nextdoor verification trust without Nextdoor's complaint-thread dynamics. Acceptance hint: badge states (unverified/verified/venue-affiliated) visible on event detail; verification decision SLA published; false-badge reports route via REQ-007.
+* REQ-049 (P2): Sponsored formats on ad rails — challenges, quests, and group-sponsorship placements (e.g. sponsored run-club series, venue quests) bought through the REQ-015–018 bidding/clearing/fee-split pipeline with verified-attendance attribution (REQ-020). Rationale: adopts Strava brand-deal, Discord Quest, and Heylo sponsorship proof as self-serve formats instead of manual IOs. Acceptance hint: sponsored challenge created via campaign API; fee-split + attribution visible in REQ-020 report; frequency-capped per REQ-022.
+* REQ-050 (P2): Out-syndication + embeds — organizers can push native events out to publisher/local-press calendars (iCal/RSS/API + Evvnt-style network where licensed) for an optional promotion fee, and embed event cards/RSVP widgets on any site; inbound remains REQ-027. Rationale: adopts Evvnt's pipe-in-both-directions + TikTok/streaming-embed distribution. Acceptance hint: outbound push delivers valid feed entries to ≥2 test publisher endpoints; embed widget completes RSVP without host-site account; paid pushes settle via REQ-016 escrow rails.
+* REQ-051 (P2): Privacy-preserving lead-sync — advertiser/organizer webhook + CSV delivering consented leads only (prefilled registration fields, opt-in proof, event context), zero attendee PII without consent, fully reconcilable with REQ-020 aggregate reports. Rationale: adopts LinkedIn lead-gen/prefilled value for local advertisers without LinkedIn's B2B-only, high-cost shape. Acceptance hint: test lead flows end-to-end with consent receipt; non-consented fields provably absent; delivery latency <5 min.
+* REQ-052 (P2): Activity-proof integration — one-tap import of workout/social proof (e.g. Strava-class providers) attaching verified "we ran together" badges to attendance history and powering streaks + native challenges; no proprietary tracking build. Rationale: adopts Strava retention superpower via integration, not rebuild. Acceptance hint: imported activity links to a verified attendance; streak counter increments only on verified check-ins; provider-OAuth revoke honored within 24 h.
+* REQ-053 (P2): Branded group presence (lite) — per-group logo, banner, custom slug link, and pinned sponsor slot; explicitly no full white-label apps or course builders in MVP. Rationale: adopts Circle/Mighty branded-space demand at zero SaaS complexity. Acceptance hint: branded header renders on web + SEO page (REQ-047); custom slug uniqueness enforced; sponsor slot served only via REQ-017 clearing with ad label (REQ-003).
+* REQ-054 (P2, post-MVP): Normalized event-graph data product — versioned, licensed read API over the deduped/refreshed graph (PredictHQ-for-the-long-tail), metered separately from consumer discovery. Rationale: adopts PredictHQ's proof that cleaned data sells, sequenced after consumer liquidity. Acceptance hint: API serves deduped venue/time/category queries against documented SLA; licensing terms + attribution enforced; consumer discovery (REQ-002) unaffected by API load.
+* REQ-055 (P0): Free-organizer guarantee — publishing groups/events, RSVPs, discovery, and member reach carry no subscription, listing, or per-message fee; platform revenue comes only from the REQ-018 ad fee (5% default) and the REQ-035 ticket fee (1% minimal), both adjustable per OQ-1/OQ-2. Rationale: makes the owner directive and A.17 lesson 1 testable; eliminates the organizer-pays cons (C-01) structurally, not rhetorically. Acceptance hint: contract + billing audit shows zero organizer-fee code path outside the two parameterized fee-splits; pricing page states guarantee verbatim.
+Agentic collection (REQ-056–059)
+* REQ-056 (P1): Agentic discovery fleet continuously browses public municipal/cultural/parish web pages (including feed-less and PDF/image-based agendas) and proposes draft listings; obeys robots.txt and per-domain rate limits, identifies as MeetupKiller crawler with contact. Rationale: supply invisible to APIs.
+* REQ-057 (P1): Invited assistant for Telegram/WhatsApp/Discord, added by group admins with explicit recorded consent, parses event announcements into draft events attributed to the group; admins confirm/publish, edit, or revoke; consent receipt + scope stored. Rationale: covers the groups where real local coordination happens, without ToS violation.
+* REQ-058 (P2): Forwarded-message ingestion: user-forwarded event content enters the extraction queue; parsed drafts cite the submitter; duplicates merge per REQ-029. Rationale: captures viral flyer/forward flows.
+* REQ-059 (P1): Agentically-sourced drafts carry confidence scores + provenance; low-confidence or stale drafts auto-expire; organizer claim/confirm flow promotes drafts to verified listings; extraction errors route to classifier/human review (REQ-011 pattern). Rationale: agentic recall without trust collapse.
+Media pooling (REQ-060–065, post-MVP)
+* REQ-060 (P2): Per-event media consent — opt-in/out at RSVP plus an in-event toggle; consent receipt stored per user per event; revocation stops future sharing (already-shared copies flagged for best-effort removal — assumption).
+* REQ-061 (P2): During-window auto-attach — uploads inside the event time window and geo-fence associate automatically; uploads outside window/geo require manual event tag before entering the pool.
+* REQ-062 (P2): Background uploader — WiFi-only option, resolution caps, client-side dedupe by content hash; every accepted item is hash-pinned and referenced from the event record (C1 pattern, hashes on-chain, bytes off-chain).
+* REQ-063 (P2): Shared pool — all opted-in participants browse and download the full pool; per-item license is the event-pool license accepted at opt-in (free share within pool; outbound share allowed with attribution — assumption).
+* REQ-064 (P2): Moderation reuse — every upload passes the S6 pipeline (classifiers incl. CSAM-hash screening) before appearing in the pool; per-item reporting via REQ-007; confirmed-illegal items hit the same signed blocklist.
+* REQ-065 (P3): Outbound syndication — one-tap publish of recap cuts to YouTube (unlisted or channel-linked) and socials. YouTube is an outbound channel only, never the system of record.
+
+
+5. System Behavior (Distributed Concerns)
+
+
+* Consistency: RSVP counts are eventually consistent (target <5 s propagation); ad-escrow balances and fee-splits are strongly consistent on Base L2 (single sequencer soft-confirm ~2 s). Off-chain indexers may lag and must expose syncedThroughBlock. Canonical batch/contract semantics: see D.3; canonical entities: see Appendix G.
+* Availability: flagship client/indexer target 99.9% monthly; Base sequencer downtime degrades writes (RSVP/check-in queue locally, replay on recovery) while reads (cached discovery) continue.
+* Partitioning/sharding: geo-sharded read index (geohash cells); write path keyed by event ID; attestation batcher partitions by time window (e.g. hourly Merkle batches of ~100).
+* Scaling limits (assumption): MVP sized to 10k events / 100k RSVPs; batching cuts on-chain txns ~10× (11k vs 110k). Per-action writes (1-tx-per-RSVP) are explicitly out of scope.
+* Failure handling: paymaster exhaustion → fail-open read, fail-closed write with explicit "try again" (no silent RSVP loss); duplicate RSVP/check-in requests are idempotent via client-generated idempotency keys. Contract revert/withdrawal semantics: see D.3; key lifecycle: see Appendix G.
+* Retry/idempotency: all mutations carry idempotency keys, 24 h window; bid-clearing is deterministic per (context, block-N) so replays converge.
+* Backpressure: classifier queue sheds load by holding unclassified content unpublished (never fail-open publish); discovery API paginates (max 50/page) with rate limits per IP/wallet.
+* Deployment topology: see D.3 for canonical contracts and D.4 for canonical off-chain services. Behavior rule: third-party clients may run own indexers with own filter lists.
+
+
+6. API / Interface Contracts
+
+
+6.1 General. REST JSON API at {BASE_URL}/v1. Requests use Content-Type: application/json. Authenticated calls send Authorization: Bearer [token] (30-day sliding bearer session). Public calls omit auth. Errors return { code: string, message: string }.
+
+
+* POST /v1/auth/session — Auth: public via email/social or SMS code. Request: { identifier: string, code: string }. Response: { sessionToken: string, walletAddress: string }. Errors: invalid_code, rate_limited, wallet_failed.
+* POST /v1/groups — Auth: authenticated session. Request: { name: string, description: string, category: string, tags: string[], homeGeo: object }. Response: { id: string, status: string }. Errors: unauthorized, invalid_geo, classifier_reject.
+* POST /v1/events — Auth: authenticated session. Request: { title: string, description: string, lat: number, lng: number, startTime: string, capacity: integer }. Response: { id: string, status: string, classificationScore: number }. Errors: unauthorized, invalid_geo, classifier_reject.
+* GET /v1/events/search — Auth: public. Query: { lat: number, lng: number, radiusKm: number, q: string, category: string }. Response: { events: object[], nextCursor: string }. Errors: invalid_geo, invalid_cursor, rate_limited.
+* POST /v1/events/{id}/rsvp — Auth: guest SMS code or session. Request header Idempotency-Key: string; body { status: string, smsCode: string }. Response: { rsvpId: string, attendeeCount: integer }. Errors: unauthorized, event_full, idempotency_conflict.
+* POST /v1/events/{id}/checkin — Auth: organizer session. Request header Idempotency-Key: string; body { code: string, qrPayload: string }. Response: { attendanceId: string, reputationPending: boolean }. Errors: unauthorized, not_found, invalid_ticket.
+* POST /v1/events/{id}/tickets — Auth: authenticated session. Request header Idempotency-Key: string; body { tierId: string }. Response: { ticketId: string, qrPayload: string, status: string }. Errors: unauthorized, sold_out, insufficient_funds.
+* POST /v1/tickets/validate — Auth: organizer session. Request: { qrPayload: string, eventId: string }. Response: { valid: boolean, reason: string, attendanceId: string }. Errors: unauthorized, not_found, duplicate_scan.
+* POST /v1/campaigns — Auth: authenticated advertiser. Request: { keywords: string[], geo: object, maxBidUSDC: integer, budgetUSDC: integer, creative: string }. Response: { campaignId: string, escrowAddress: string, status: string }. Errors: unauthorized, invalid_geo, creative_rejected.
+* POST /v1/campaigns/{id}/fund — Auth: authenticated advertiser. Request header Idempotency-Key: string; body { amountUSDC: integer }. Response: { campaignId: string, escrowBalance: integer }. Errors: unauthorized, insufficient_funds, idempotency_conflict.
+* POST /v1/campaigns/{id}/pause — Auth: authenticated advertiser. Request: { campaignId: string }. Response: { campaignId: string, status: string }. Errors: unauthorized, not_found, already_paused.
+* POST /v1/campaigns/{id}/withdraw — Auth: authenticated advertiser. Request header Idempotency-Key: string; body { amountUSDC: integer }. Response: { campaignId: string, withdrawnUSDC: integer }. Errors: unauthorized, insufficient_escrow, idempotency_conflict.
+* GET /v1/campaigns/{id}/report — Auth: authenticated advertiser. Response: { impressions: integer, clicks: integer, spendUSDC: integer, remainingUSDC: integer }. Errors: unauthorized, not_found, rate_limited.
+* POST /v1/reports — Auth: session or guest SMS. Request: { targetType: string, targetId: string, reason: string }. Response: { reportId: string, ackSla: string }. Errors: unauthorized, not_found, rate_limited.
+* Webhook events: event.published, rsvp.created, checkin.verified, ad.fill { campaignId: string, eventId: string, bidUSDC: integer, feeUSDC: integer }, blocklist.appended { hashOrId: string, reason: string }. Errors: invalid_signature, delivery_failed.
+* Webhook signature: HTTPS POST with X-Signature HMAC-SHA256 over raw body using per-endpoint secret; verify before processing. Errors: invalid_signature, unauthorized.
+* Webhook retries: 5 delivery attempts with backoff up to 12h; endpoint disabled after final failure. Errors: delivery_failed, endpoint_disabled.
+* Idempotency: mutations send Idempotency-Key header; server keeps keys 24h, replays byte-identical responses, ignores double submits. Errors: idempotency_conflict, invalid_key.
+* Pagination: cursor pagination with limit default 20 and max 100 via cursor and limit params; responses include nextCursor. Errors: invalid_cursor, invalid_limit.
+* Rate limits: 60/min per IP for reads, 30/min per wallet for writes, 5 SMS/hour per number; 429 returns retry_after. Errors: rate_limited.
+* Money, time, geo: money is integer USDC base units; time is RFC3339 UTC; geo is WGS84 lat/lng at 6dp plus radius_m; public pins fuzzy about 100m until RSVP. Errors: invalid_geo, invalid_time.
+* Versioning: URL versioning under /v1/; breaking changes bump major and old major sunsets after 90 days with deprecation headers. Errors: deprecated_version, not_found.
+
+
+7. Non-Functional Requirements
+
+
+* Performance: discovery search p50 <300 ms, p99 <1.5 s (cached geo index); RSVP write p99 <3 s (L2 soft-confirm ~2 s + overhead); ad slot clearing <100 ms added latency (assumption). MVP gate: p99 RSVP confirm <3 s, discovery p99 <1.5 s, and ad-clear added latency <100 ms at MVP scale (10k events / 100k RSVPs), verified by instrumented staging load test.
+* Reliability: 99.9% flagship monthly availability; RSVP/check-in writes durable via local queue + replay across sequencer outages; no silent write loss. MVP target of 99.9% flagship monthly availability is verified by the monthly uptime report, and zero silent write loss is verified by replaying queued RSVP/check-in writes across a simulated sequencer outage with an idempotency-key dedupe audit (proposed).
+* Security: smart wallets passkey-scoped, no exported keys in UX; paymaster rate-limited per wallet/IP; escrow/fee-split contracts audited before mainnet (assumption: audit TBD); authN via session tokens, authZ per role (organizer/co-organizer/advertiser/moderator). MVP verification: contract audit report published before mainnet, paymaster rate limits proven by abuse-case test, and role-authZ proven by a per-role access test matrix (proposed).
+* Sessions (proposed): bearer session tokens use 30-day sliding expiration with rotation on refresh, verified by an auth test showing idle-expired tokens rejected and active sessions extended on use.
+* Privacy/PII: exact attendee identity never exposed to advertisers — aggregate reporting only; geo precision reduced in public APIs (assumption: e.g. truncated pins for upcoming private events — see OQ-5); GDPR deletion removes off-chain PII, on-chain hashes remain (documented). MVP verification: aggregate-only advertiser reports proven by a PII-leak test on report payloads, and GDPR deletion proven by a deletion-request test confirming off-chain PII removal while on-chain hashes remain (proposed).
+* Geo precision (proposed): public pins are fuzzy to ~100 m until RSVP, with exact location revealed only to RSVP'd attendees, verified by a public-API geo-precision test.
+* Observability: structured logs + metrics (RSVP rate, check-in rate, classifier precision/recall, bid-clear latency, fee-split accounting) + traces across client→indexer→L2; blocklist appends logged immutably. MVP target (proposed): dashboards covering RSVP rate, check-in rate, classifier precision/recall, bid-clear latency, and fee-split accounting with client-to-L2 traces, verified by a release-gate check that each metric and the immutable blocklist log are queryable in staging.
+* Data retention: event metadata retained ≥7 years for dispute/ad-evidence (assumption); moderation transparency log append-only, indefinite; classifier scores retained 1 year. MVP verification (proposed): retention rules enforced by a storage-policy test confirming 7-year event metadata, an indefinite append-only transparency log, and 1-year classifier scores with no early deletes.
+
+
+8. User Stories & Acceptance Criteria
+8A. Page/route inventory + core flows (proposed) — responsive-web MVP routes: / (map discovery), /e/[id] (event detail + RSVP/ticket), /g/[id] (group page), /create (event/group creation), /e/[id]/manage (organizer RSVP list + check-in), /e/[id]/chat (event thread), /ads (Ads Manager: create/fund/report), /tickets (buyer wallet of QR tickets), /moderation (internal console per REQ-066–068), /s/[token] (guest RSVP share link per REQ-040). Flow 1 discover-RSVP: / → /e/[id] → RSVP → ticket (REQ-002/003/034/040). Flow 2 create-publish: /create → classifier gate → live on / (REQ-009/011). Flow 3 advertise-fund: /ads create → fund escrow → keyword/geo clearing onto / and /e/[id] → report (REQ-015–020).
+
+
+1. Participant discovers + RSVPs gaslessly. As a participant I want to find nearby events on a map and RSVP in one tap so that I can join something tonight.
+* Given I am logged in with email (invisible wallet provisioned), When I open the map centered on my location and set radius 5 km, Then I see events within 5 km ranked by distance then start time, and tapping RSVP Yes confirms within 3 s with no gas/seed-phrase prompt.
+1. Creator publishes geo event. As a creator I want to publish a geo-tagged event so that locals can find it.
+* Given I submit title/description/lat-lng/time/capacity, When classifiers pass, Then the event is live in discovery within 60 s with content hash pinned; When classifiers flag, Then status is pending_review and I see why.
+1. Participant checks in, reputation rises. As a participant I want my attendance verified so that my reputation grows.
+* Given I RSVP'd Yes, When the organizer scans my QR at the venue, Then my attendance is verified and my reputation score increases within the next attestation batch window.
+1. No-show costs reputation. As the system I want no-shows penalized so that headcounts stay honest.
+* Given I RSVP'd Yes and did not cancel before start and did not check in, When the event ends, Then my reputation score decreases per published rule (assumption: exact points TBD).
+1. Advertiser bids keyword/geo and fills. As an advertiser I want to bid "yoga + 10 km" so that my studio ad shows on matching discovery.
+* Given funded escrow ≥ max bid and passing creative review, When a participant searches matching keyword+geo, Then the highest-bid eligible ad fills the slot, escrow debits, and 5% routes to treasury — all visible in my report without attendee PII.
+1. Illegal content stays off flagship. As a moderator I want classifier-flagged and reported content queued so that illegal events never surface.
+* Given an event containing CSAM-hash-matching media is published, When classifiers score it, Then it never appears in flagship discovery, routes to the human queue, and confirmed-illegal hashes land in the signed blocklist + transparency log.
+
+
+1. Buyer gets a scannable ticket. As a participant I want my paid RSVP to issue a QR ticket so that venue entry is instant.
+* Given I paid for a ticketed event, When my ticket QR is scanned at the door, Then entry is granted exactly once, duplicate scans are rejected, and my attendance is verified (no-show impossible).
+
+
+
+
+9. Edge Cases & Failure Modes
+
+
+* L2 sequencer outage: writes queue client-side with idempotency keys and replay; reads served from cache with staleness banner. Expected: zero silent RSVP loss.
+* Paymaster depleted: new gasless writes rejected with explicit error + retry; existing sessions unaffected for reads.
+* Duplicate RSVP/check-in delivery: idempotency keys dedupe; double-check-in yields one attendance record.
+* Clock skew (event start vs check-in): check-in valid within organizer-defined window (assumption: e.g. start−30 min to end+60 min); out-of-window check-ins marked late/unverified.
+* Hot partitions (viral event): RSVP counter sharded/approximated, reconciled asynchronously; waitlist engages at capacity.
+* Overload (classifier backlog): unclassified content stays unpublished (fail-closed); queue depth alerts page moderators.
+* Geo edge cases: antimeridian/radius overlap handled by geohash-cell query expansion; invalid lat/lng rejected at API validation.
+* No-show disputes ("I was there"): organizer attestation is source of truth in MVP (assumption); dispute flow is post-MVP.
+* Escrow race (budget exhausts mid-auction): clearing checks balance atomically; losing/overdrawn bids return insufficient_escrow, no partial fills.
+
+
+10. Metrics & Success Criteria
+
+
+Launch gates (MVP):
+
+
+* p99 RSVP confirm <3 s; discovery p99 <1.5 s; ad-clear added latency <100 ms (assumption).
+* Classifier pre-publish coverage 100% of events/ads on flagship; human-queue SLA median <4 h (assumption).
+* Fee-split correctness: 100% of ad fills and ticket purchases route exactly the parameterized % (ads 5%, tickets 1% minimal) — verified by on-chain reconciliation.
+* Zero raw illegal blobs on-chain (hashes/pointers only) — verified by record audit.
+
+
+Ongoing:
+
+
+* Participant: RSVP→check-in conversion rate; no-show rate (target: decreasing); DAU/WAU geo-discovery usage.
+* Creator: events published/week; % events with ≥1 verified attendee; repeat-organizer rate.
+* Advertiser: fills/day, avg winning bid, escrow fill rate, verified-attendance attribution rate. Report metrics derivation (proposed): GET /v1/campaigns/{id}/report derives only from the rules above: impressions = billable (viewable) impressions; clicks = countable clicks; verified_attendances_attributed = attributed verified attendances; spendUSDC = impressions * fixed price in integer USDC base units; remainingUSDC = escrow minus spend; plus fills/day, avg winning bid, escrow fill rate, and verified-attendance attribution rate (attributed attendances / billable impressions). All aggregate-only, no attendee PII. Errors return { code: string, message: string }.
+* Instrumentation required: all of the above + ad.fill events with fee accounting + blocklist append counts + attestation batch sizes/costs. Add: guest-RSVP conversion (REQ-040 share-link view to RSVP rate, logged-out funnel) and webhook/event delivery rate (delivery/ack rate, p95 latency, retries per event type incl. REQ-031/051). Owner: Steve. Due: Phase 1. (proposed) 
+
+
+11. Risks, Assumptions, Open Questions
+
+
+Assumptions (explicit): responsive-web MVP; fee applies to ad revenue (default 5%) and paid-ticket revenue (default 1% minimal); both adjustable per event type/category/tags/geo by founder via timelocked admin (OQ-1 DECIDED 2026-12-01); remainder shares go to creator/host (OQ-3 DECIDED 2026-12-01); geo radius tiers per REQ-002; contracts audited before mainnet
+
+
+
+
+
+
+Risks:
+
+
+1. Base single-sequencer censorship/regulatory pressure → mitigated by fork-portable vanilla Solidity + L1 treasury anchor.
+2. Classifier false positives suppress legitimate events → mitigated by human queue + appeal path (appeal SLA TBD). Proposed default (proposed): appeal SLA — decision within 48 hours of a complete appeal, enforcement within 1 hour of an upheld appeal (flagship unhide/restore; mirrors the 1 h blocklist enforcement SLA in OQ-4). Suppressed content stays hidden pending review; emergency illegal-content takedowns are not reversible via this path.
+3. Advertiser allowlist friction slows demand → mitigated by fast-track review lane (assumption).
+4. Paymaster abuse (bot RSVPs drain gas subsidy) → mitigated by rate limits + reputation-gated gaslessness (assumption).
+
+
+Open questions:
+
+
+* OQ-1 (Owner: Steve — DECIDED 2026-12-01): Founder (Steve) holds admin keys and can adjust the 5% / 1% fees per category/geo/tags; raises go through a timelock, lowers may apply fast (timelock delay parameterized in FeeSplit). Contracts reserve a DAO-governor role (initially unset) for future handover; burn/hold router is a post-MVP upgrade, not MVP scope. Proposed default (proposed): fee-raise timelock delay 48 hours (raises queue publicly and execute no earlier than 48 h after announcement; lowers apply immediately with same-block event emission). Applies to the 5% ad / 1% ticket defaults per category/geo/tags at 10k-event / 100k-RSVP MVP scale.
+* OQ-2 (Owner: Steve — DECIDED 2026-11-17): Protocol fee applies to ad revenue (default 5%) AND paid-ticket revenue (default 1% minimal); both adjustable per event type/category/tags/geo. Guiding principle: platform take stays minimal and advertising carries the business, so organizers and attendees ultimately pay the platform nothing beyond the event ticket itself.
+* OQ-3 (Owner: Steve — DECIDED 2026-12-01): Net-of-fee shares (95% of ad fills at default, 99% of ticket revenue at default) route to the event creator/host revenue share. Fee % adjustable by founder per OQ-1. Staker rewards / burns / treasury holds are post-MVP options behind an explicit fee-router upgrade.
+* OQ-4 (Owner: Steve, due: pre-build): What is the binding blocklist enforcement SLA for the flagship client (PRD assumes 1 h) and who operates the legal-entity takedown contact for DSA/DMCA safe harbor? Proposed default (OQ-4): binding SLA 1 h max from blocklist append to flagship hide, target median 15 min; legal-entity takedown contact operated by founding entity (abuse@ flagship domain, DSA/DMCA intake, published in transparency log). Owner: Steve. Due: pre-build. (proposed) 
+* OQ-5 (Owner: Steve, due: pre-MVP): What geo-privacy rules apply (exact pins vs truncated, private-event address gating) and what are the exact reputation point values (attend up / no-show down / spam-event penalty)? Proposed default (OQ-5): public discovery pins fuzzy 100 m until RSVP, exact address only post-RSVP; private events gated (no public pin/address). Reputation: verified attendance +10, no-show -5, cancelled-spam or violation-removal event -20, floor 0. Owner: Steve. Due: pre-MVP. (proposed) 
+
+
+12. Rollout Plan & Milestones
+
+
+* Phase 0 — Contracts+indexer skeleton (assumption: 4–6 wks): Base escrow + fee-split (parameterized 5%) + attestation registry on testnet; geo indexer; invisible-wallet auth spike.
+* Phase 1 — Closed beta, three Tenerife cities — Santa Cruz de Tenerife, Puerto de la Cruz, Adeje (DECIDED 2026-12-01): Meetup core + ticketing + ads marketplace together day 1 (REQ-001–012, REQ-015–021, REQ-023–024, REQ-034–036) behind feature flag beta_city; self-serve Ads Manager live from beta; manual advertiser allowlist fast-track; ticket scanning via organizer app; classifier shadow-mode tuned.
+* Phase 2 — Ads scale + ticketing tiers: REQ-037 + reporting depth; fee-split reconciliation dashboard; blocklist + transparency log (moderation_v1 flag); paid out-syndication behind flag.
+* Phase 3 — Open launch: waitlist removal, reputation scores visible (REQ-006/012), community reporting (REQ-007), per-user filters (REQ-008); rollback criterion: fee-split mismatch >0.1% or classifier precision <target triggers ad-pause flag.
+* Phase 4 — Media pooling, post-MVP behind a media_v1 flag (see Appendix E): read-only pool first, then auto-attach + background uploader, then syndication. Entry criterion: S6 proven at listing scale.
+* Rollback: feature flags per surface (events_v1, ads_v1, moderation_v1); contract params timelocked (assumption); indexer rewind via syncedThroughBlock. Entry/exit (proposed, Owner: Steve, Due: pre-build): Phase 0 enter on contracts+indexer skeleton scoped, exit on testnet escrow/fee-split/attestation live; Phase 1 enter on testnet green, exit on three-city beta (Santa Cruz de Tenerife, Puerto de la Cruz, Adeje) with ads+ticketing live and classifier tuned; Phase 2 enter on beta stability, exit on reporting/fee-reconciliation dashboard live; Phase 3 enter on fee-mismatch <0.1%, exit on open launch with rollback trigger intact; Phase 4 enter on S6 proven at listing scale, exit on pooled media moderated within SLA.  Test/QA plan (proposed): compact test split — unit 70% (Foundry forge test for EscrowVault/FeeSplit/AttestationRegistry/Ticket incl. cap/window/rotation edge cases; Vitest for clearing math and idempotency), integration 20% (API+indexer+Base Sepolia: escrow fund->fill->settle->fee-split reconciliation, webhook delivery, attestation batch submit), e2e 10% (Playwright: guest RSVP, paid ticket scan, ad campaign fund-to-report on staging). Staging runs against Base Sepolia testnet; mainnet gate: audit published, fee-split mismatch 0%, p99 RSVP <3 s, classifier precision/recall at target, paymaster abuse test (bot burst capped, ceiling auto-pause fires) green, classifier evaluation (held-out FP/FN + human-queue SLA <4 h median) green. Owner: Steve. Due: pre-build.
+
+
+Appendix A: Competitive Landscape
+
+
+*Scope: 15 profiles covering the 14 named competitors (OpenSports and Strava profiled separately). Figures are sourced from company announcements, filings, and reputable press; items marked "(est.)" are third-party estimates. Pricing checked November 2025–2026 and may have changed.*
+
+
+A.1 Meetup (baseline — the incumbent)
+
+
+* What it is: The original recurring-IRL-group platform: strangers join interest groups that meet repeatedly.
+* Event focus: Recurring local group meetups across all interests (tech, outdoors, language, social).
+* Business / revenue model: Organizers pay, members free. Standard organizer subscription raised to ~$45/mo (June 2024, from ~$24/mo); Pro/enterprise tiers custom. No per-ticket take rate on free RSVPs; member dues via Stripe.
+* Scale: 60M+ registered members, ~330K groups, 184 countries, 10,000 cities (2024, Bending Spoons acquisition announcement). Acquired by Bending Spoons Jan 2024 (terms undisclosed; WeWork paid $156M in 2017). ~$50M product investment pledged.
+* Pros: Strongest brand for "find your people IRL"; SEO/discovery moat; recurring-group data; post-2024 reliability and AI-search upgrades (+20% Explore RSVPs, 2025 progress report).
+* Cons: Organizer-pays model taxes the supply side; fee hikes + layoffs damaged organizer trust; dated UX vs. Luma/Partiful; weak ticketing/sponsor tooling; no protocol — groups locked in.
+* Lesson for Meetup Killer: Keep organizer costs near zero and monetize elsewhere, or organizers will treat us the way they now treat Meetup.
+
+
+A.2 Eventbrite (ticketing marketplace)
+
+
+* What it is: Self-service ticketing + event discovery marketplace for one-off ticketed events.
+* Event focus: One-off ticketed events (music, classes, conferences, nightlife); weak at recurring groups.
+* Business / revenue model: Attendee/organizer split on paid tickets: 3.7% + $1.79 service fee per paid ticket + 2.9% payment processing; free events free to publish (organizer fees briefly tried 2023–24, reversed Sept 2024). Eventbrite Ads (sponsored listings, +83% in 2024) is the second revenue pillar.
+* Scale: 2024: ~4.7–5M events, 83.8M paid tickets, $3.2B gross ticket sales, $325.1M net revenue (10-K), net loss $15.6M. ~89M monthly avg. users (2026 roundup, est.).
+* Pros: Best-in-class checkout, payouts, fraud, and discovery-at-scale; Ads product proves organizers pay for demand; TikTok partnership for discovery.
+* Cons: Fees punish small/cheap tickets; 2023–24 organizer-fee episode burned creator trust; no recurring-group graph; paid-ticket volume fell 10% in 2024; marketplace take rate (~9.9%) caps organizer margin.
+* Lesson for Meetup Killer: A promoted/sponsored-discovery product (Ads) is proven to monetize — build ours for local advertisers from day one.
+
+
+A.3 Luma (friction-free delight)
+
+
+* What it is: Minimalist event-page + RSVP + ticketing tool beloved by tech/creator scenes.
+* Event focus: Single events (meetups, launches, salons, conferences); calendars for series; no native group-membership layer.
+* Business / revenue model: Hosts/attendees pay on paid tickets: free plan with 5% platform fee + Stripe (~2.9% + 30¢); Luma Plus $59/mo (0% platform fee, more admins/email capacity). Free events free.
+* Scale: Private; founded 2019, ~$3M seed (2020, Maven/Venrock). Lean sub-10-person team (2025 reporting); adopted by firms like Alo, NBA, Stripe for events. No public user count — treat scale as undisclosed.
+* Pros: Fastest creation flow in the category (~2 min, no guest account needed); beautiful pages; approval/paid-waitlist mechanics; guest CRM + calendar follows; positive unit economics.
+* Cons: IRL discovery is weak (invite-link driven); no recurring-group dues/membership depth; no advertiser product; concentrated in tech scenes.
+* Lesson for Meetup Killer: Match Luma's 2-minute creation bar — every extra field is organizer churn.
+
+
+A.4 Partiful (Gen-Z invites)
+
+
+* What it is: Social-first party-invite app: meme-native event pages shared by text link, no guest app required.
+* Event focus: Private social events (birthdays, housewarmings, dinners, trips, weddings); expanding into conferences (a16z NY Tech Week 2025).
+* Business / revenue model: Currently free for hosts and guests; monetizes via add-ons (Group Order commerce with Instacart, $5 delivery + rev share). No subscription or per-ticket fee as of 2025.
+* Scale: $27.34M raised; $120M pre-money Series A1 (a16z, Nov 2022); ~$140M valuation (Sacra 2025, est.). Sensor Tower est.: ~500K MAU Q1 2025 (+400% YoY), 90%+ US; 2M+ new users added early 2025 (company claim). Google Play "Best App of 2024."
+* Pros: Best invite-to-RSVP conversion mechanics (text blasts, reminders, calendar sync); genuine Gen-Z love; funding/raising via links; zero-friction guest side.
+* Cons: No public discovery or recurring-group model; US-concentrated; monetization unproven; Apple Invites (Feb 2025) clones the core flow for free.
+* Lesson for Meetup Killer: Copy the guest-side zero-friction pattern (link + phone number, no account) for all public events.
+
+
+A.5 Facebook Groups & Events (distribution king)
+
+
+* What it is: The default social graph's groups + events layer: free event creation inside a 3B-user network.
+* Event focus: Everything social (parties, fundraisers, community gatherings); Groups sustain recurring communities.
+* Business / revenue model: Free for organizers and attendees; Meta monetizes via ads (~$152B Meta revenue 2023; ~$171B est. 2024) and boosted-event/promoted-post spend. No ticketing take rate (third-party integrations handle tickets).
+* Scale: Facebook ~3.05–3.07B MAU (2024–25); 2B+ daily users; 200M+ businesses on Meta apps. Event usage undisclosed but the largest IRL-invite surface on earth by reach.
+* Pros: Unmatched reach, reminders, and friend-graph invitations; free; Groups provide persistence between events.
+* Cons: Algorithmic decay of organic reach (avg. Page engagement <0.1%); youth exodus; no ticketing economics; privacy/trust baggage; organizers rent — not own — the audience.
+* Lesson for Meetup Killer: Win the organizers Facebook is mistreating (pay-to-reach-your-own-members) with portable member lists and free reach.
+
+
+A.6 Discord (always-on community HQ)
+
+
+* What it is: Chat-first community servers (text/voice/video) with events as a feature, not the product.
+* Event focus: Online-first gatherings (watch parties, AMAs, game nights, study groups); IRL via local servers.
+* Business / revenue model: Users pay: Nitro Basic ~$3/mo, Nitro ~$10/mo (approx., varies by region); server boosts; growing ads/Quests (sponsored brand quests). Servers and events free.
+* Scale: 200M+ MAU (2024, company); ~$725M ARR end-2024 (Sacra, est.); low-single-digit payer conversion.
+* Pros: Best persistent community chat/voice; roles, bots, and moderation depth; young demographic; brand Quests prove sponsors pay for community access.
+* Cons: Overwhelming for non-gamers; weak calendaring/RSVP/ticketing; no geo/IRL discovery; monetization still subscription-thin.
+* Lesson for Meetup Killer: Persistent per-group chat between meetups is table stakes — but keep it simpler than Discord.
+
+
+A.7 Circle (creator community SaaS)
+
+
+* What it is: White-label community platform for creators/brands: forums, courses, live streams, paywalled spaces.
+* Event focus: Online-first (livestreams, cohorts, workshops); basic event/RSVP tooling, weak IRL.
+* Business / revenue model: Hosts pay SaaS: from ~$89/mo (2025 pricing page; older tiers from ~$49/mo), up through $200+/mo + Enterprise. Transaction fees on paid content add margin.
+* Scale: Private; undisclosed users/revenue. Positioned mid-market among creator platforms.
+* Pros: Clean all-in-one (community + courses + payments); branded spaces; good email/automation vs. Meetup.
+* Cons: Expensive for hobby organizers; online-first — no geo discovery, dues-in-person, or venue logic; members belong to the host's silo.
+* Lesson for Meetup Killer: SaaS seat-pricing excludes casual organizers — our organizer tier must start free.
+
+
+A.8 Mighty Networks (community business-in-a-box)
+
+
+* What it is: All-in-one paid-membership community platform (groups + courses + events + branded apps).
+* Event focus: Online + hybrid (courses, challenges, paid cohorts); in-person events supported but secondary.
+* Business / revenue model: Hosts pay SaaS (Launch ~$79/mo monthly billing; higher tiers ~$179/mo+; Mighty Pro custom) + transaction fees (2% → 0.5% by tier). Hosts charge members (avg. ~$48/mo memberships claimed by company).
+* Scale: Private; company claims hosts earned $500M+ cumulatively (company claim, unverified). User counts undisclosed.
+* Pros: Strongest host-monetization story; branded apps; AI/event/check-in tooling improving; good for paid cohorts.
+* Cons: Pricey and complex for casual IRL groups; discovery across networks is nil; online-course DNA — not a night-out tool.
+* Lesson for Meetup Killer: Paid memberships + dues are a proven organizer revenue stream — support them natively with a smaller take than Mighty.
+
+
+A.9 Heylo (closest direct analog)
+
+
+* What it is: Mobile-first group-management app for recurring IRL clubs (run clubs, volleyball, parents): events, chats, payments, waivers, sponsor slots.
+* Event focus: Recurring local IRL groups — the exact Meetup use case, executed mobile-first.
+* Business / revenue model: Freemium per-group SaaS: Base free; Plus $19/mo; Pro $59/mo; Business $199/mo (unlimited members/events on all plans). Payments take: 5% + $0.59 (base) down to 1% + $0.10 (Business). Brand sponsorships: brand pays platform fee, group keeps 100% of offer — the only competitor with a native cash-sponsorship product.
+* Scale: Small startup: ~$1.5M seed (2021–22); 25M+ emails sent on behalf of groups (2025, company). User counts undisclosed — treat as early-stage.
+* Pros: Purpose-built for recurring IRL groups (waivers, dues, attendance, discovery page); sponsorship product validates our advertiser thesis; unlimited-members pricing.
+* Cons: Tiny scale/brand; no bidding marketplace (sponsorships are manual sales, not self-serve); single-group SaaS still taxes organizers; no protocol/portability.
+* Lesson for Meetup Killer: Heylo proves group-sponsorship demand — beat them with self-serve keyword/geo bidding instead of manual sales.
+
+
+A.10 Bumble For Friends (friendship matching)
+
+
+* What it is: Swipe-to-match friendship mode/app converting dating mechanics to platonic friend discovery.
+* Event focus: 1:1 and small-group friend matching; group chats + "Plans" feature for organizing meetups.
+* Business / revenue model: Daters/friends pay for visibility: Bumble Premium/Boost (~$30–40/mo equiv., varies); BFF matching itself free. Parent Bumble Inc. revenue $966M (2025, −10% YoY); BFF relaunched as standalone app Sept 2025.
+* Scale: Bumble Inc.: ~2.8M paying users Q4 2024 (dating + BFF blended); BFF-specific MAU undisclosed.
+* Pros: Solves cold-start friendship for newcomers/movers; strong brand among women 20s–30s; Plans feature nudges matches into IRL.
+* Cons: Matching ≠ community — no recurring groups, no public events, no organizer tools; dating-app stigma; parent-company revenue decline limits investment.
+* Lesson for Meetup Killer: Offer newcomer-friendly "join solo" matching per event — Bumble proves the demand, groups keep the retention.
+
+
+A.11 Timeleft (stranger dinners as a service)
+
+
+* What it is: Curated dinners-with-strangers: algorithm seats 4–6 compatible people at a booked restaurant weekly.
+* Event focus: Single-format IRL (dinners + coffee/walks/drinks/singles/women-only); zero organizer — the company is the host.
+* Business / revenue model: Diners pay membership (country-priced; ~$16/dinner era → membership plans, auto-renew); food paid at venue. No organizer side at all.
+* Scale: 4M+ joined; 200+ cities, 52 countries; ~150K monthly diners (Aug 2025); ~€18M ARR after ~20 months (2025, company/press). ~100 staff.
+* Pros: Genius cold-start solution (no organizer needed); 21K+ diners in a single week (Oct 2025); format depth (1.4 → 2.2 experiences/mo); proves people pay for engineered serendipity.
+* Cons: Centralized and heavy (venues, seating, support); subscription + dinner bill is pricey; no user-created groups/events; city-depth fragility (retreated from 325 → ~220 cities).
+* Lesson for Meetup Killer: A "just seat me with people" mode (no organizer required) can bootstrap liquidity in new cities.
+
+
+A.12 LinkedIn Events (professional events + ad rails)
+
+
+* What it is: Event layer on the 1B+ professional graph: company-page events + invite engine + paid Event Ads.
+* Event focus: Professional (conferences, webinars, networking, hiring); in-person + LinkedIn Live.
+* Business / revenue model: Events free to create (organizer + attendee free); monetization via LinkedIn/Microsof ads — Event Ads (up to 31× viewership lift claimed, 2025), lead-gen objectives, CRM integrations (Cvent, ON24). Effectively advertisers pay.
+* Scale: LinkedIn 1B+ members (2024+). Event counts undisclosed; 57% of B2B organizers report in-person attendance growth (LinkedIn-cited research, 2025).
+* Pros: Best professional targeting on earth (title/company/industry); prefilled registration; lead-sync to CRM; free organic creation.
+* Cons: Professional-only — useless for social/hobby IRL; invite caps (1,000/wk); no ticketing/dues; live broadcasting needs third-party tools; ad costs high for small organizers.
+* Lesson for Meetup Killer: Copy the playbook — free organic events + paid targeting/lead tools — but for local consumer advertisers, not B2B.
+
+
+A.13 OpenSports (sports vertical)
+
+
+* What it is: Pickup-sports management: groups, RSVPs, waitlists, payments for soccer, volleyball, running clubs.
+* Event focus: Recurring local sports (pickup games, leagues, tournaments).
+* Business / revenue model: Organizers pay SaaS per-group plans (recreational tiers ~$70/mo reported, Oct 2026 third-party) + ~3% event/league/tournament fees. Players generally free.
+* Scale: "Thousands of sports groups" (company). Revenue/users undisclosed — treat as small vertical SaaS.
+* Pros: Deep vertical fit (rosters, caps, waitlists, recurring slots); payments built in; organizer-trusted in sports niche.
+* Cons: Sports-only; per-group SaaS + fees stack up; no cross-vertical discovery; no sponsor marketplace.
+* Lesson for Meetup Killer: Vertical depth (caps, waitlists, recurring slots, dues) must be first-class in our core event model, not plugins.
+
+
+A.14 Strava (fitness social graph)
+
+
+* What it is: Activity-tracking social network (run/ride/swim) with clubs, challenges, and routes — fitness identity layer.
+* Event focus: Athletic (group runs, rides, races, challenges); run-club participation +59% globally in 2024.
+* Business / revenue model: Athletes pay subscription: $79.99/yr ($6.67/mo equiv.) or $11.99/mo; family $139.99/yr; student discounts. Sponsored challenges add brand revenue. Free tier for tracking/social.
+* Scale: 180–200M registered users, ~50M MAU (2025); ~$415–490M revenue/ARR (2025, third-party ests. vary); $2.2B valuation (2025, est.); IPO eyed.
+* Pros: Strongest habit loop in IRL-adjacent social (record → post → kudos); affluent demo (1.8× travel spend); clubs + challenges prefigure group events; brand deals (Red Bull, Adidas) validate fitness sponsors.
+* Cons: Tracking-first, not event-first (no RSVP/ticketing/dues depth); paywalled leaderboards/routes irritate; ~2% premium penetration (est.) limits ARPU; no local-business ad product.
+* Lesson for Meetup Killer: Activity-proof ("we ran together") is a retention superpower — import or integrate workout/social proof rather than rebuilding it.
+
+
+A.15 Nextdoor (neighborhood network)
+
+
+* What it is: Verified-neighborhood network: local news, safety, recommendations, buy/sell — with events/groups attached.
+* Event focus: Hyperlocal civic/social (block parties, cleanups, local business events, classes).
+* Business / revenue model: Neighbors free; local businesses/advertisers pay (ads, Local Deals, sponsored content). Revenue $247.3M (2024), $257.6M (2025, +4%); first positive full-year Adj. EBITDA 2025. Events themselves free.
+* Scale: 105M+ verified neighbors; 45.9M weekly actives Q4 2024 (+10% YoY); $405M cash end-2025.
+* Pros: Only scaled player proving hyperlocal advertisers pay for geo-targeted reach; verification builds trust; local-business relationships are a distribution asset.
+* Cons: Engagement skewed to complaints/crime threads; events are a sidecar, not the engine; growth slow (+4%); still loss-making on GAAP basis.
+* Lesson for Meetup Killer: Nextdoor proves the geo-advertiser wallet exists — attach it to events people actually attend, not threads they argue in.
+
+
+A.16 Cross-comparison table
+
+
+Competitor
+	Event focus
+	Who pays
+	Organizer cost
+	Meetup
+	Recurring groups, all interests
+	Organizer
+	~$45/mo
+	Eventbrite
+	One-off ticketed
+	Attendee (+organizer opts)
+	Free publish; Ads optional
+	Luma
+	Single curated events
+	Host/attendee (paid tix)
+	Free; Plus $59/mo
+	Partiful
+	Private parties
+	Nobody yet (add-ons)
+	Free
+	Facebook
+	Social gatherings
+	Advertiser
+	Free
+	Discord
+	Online hangouts
+	User (Nitro)
+	Free
+	Circle
+	Online creator comms
+	Host (SaaS)
+	~$89+/mo
+	Mighty Networks
+	Paid cohorts/courses
+	Host (SaaS)
+	~$79+/mo + 0.5–2%
+	Heylo
+	Recurring IRL clubs
+	Organizer + payment cut
+	Free–$199/mo + 1–5%
+	Bumble For Friends
+	Friend matching
+	User (Premium)
+	N/A (no organizers)
+	Timeleft
+	Curated stranger dinners
+	Diner (membership)
+	N/A (company hosts)
+	LinkedIn Events
+	Professional/B2B
+	Advertiser
+	Free + Event Ads
+	OpenSports
+	Pickup sports
+	Organizer
+	~$70/mo + ~3% fees
+	Strava
+	Fitness activities
+	Athlete (subscription)
+	N/A
+	Nextdoor
+	Hyperlocal civic
+	Advertiser
+	Free
+	
+
+Table continued — first column repeated for readability.
+Competitor
+	Attendee cost
+	Ads / sponsor tools
+	Geo / IRL strength
+	Decentralization
+	Meetup
+	Free
+	None
+	★★★★★ (10K cities)
+	None — locked in
+	Eventbrite
+	3.7%+$1.79 + 2.9%
+	★★★★☆ (Eventbrite Ads)
+	★★★★☆ (5M events/yr)
+	None
+	Luma
+	5% fee on paid
+	None
+	★★☆☆☆ (link-driven)
+	None
+	Partiful
+	Free
+	Nascent (Group Order)
+	★★☆☆☆ (US, invite-driven)
+	None
+	Facebook
+	Free
+	★★★★★ (Meta ads/boosts)
+	★★★★★ (3B reach)
+	None — rented audience
+	Discord
+	Free / ~$3–10 mo Nitro
+	★★★☆☆ (Quests)
+	★★☆☆☆ (weak IRL)
+	None
+	Circle
+	Varies (host-set)
+	None
+	★☆☆☆☆
+	None
+	Mighty Networks
+	Varies (host-set)
+	None
+	★★☆☆☆
+	None
+	Heylo
+	Varies (host-set)
+	★★★☆☆ (manual sponsorships)
+	★★★☆☆ (local groups)
+	None
+	Bumble For Friends
+	Free / ~$30+ mo Premium
+	None
+	★★★☆☆ (city matching)
+	None
+	Timeleft
+	Membership + meal
+	None
+	★★★★☆ (200+ cities)
+	None — fully centralized
+	LinkedIn Events
+	Free
+	★★★★★ (Event Ads, lead-gen)
+	★★★☆☆ (pro-graph geo)
+	None
+	OpenSports
+	Usually free
+	None
+	★★★☆☆ (sports local)
+	None
+	Strava
+	Free / $80/yr
+	★★★☆☆ (sponsored challenges)
+	★★★★☆ (clubs/routes)
+	None
+	Nextdoor
+	Free
+	★★★★☆ (local ads/deals)
+	★★★★☆ (neighborhoods)
+	None
+	
+
+
+
+A.17 Market gaps = our wedge
+
+
+1. Nobody offers self-serve advertiser keyword/geo bidding on IRL demand. Eventbrite Ads and LinkedIn Event Ads sell reach to organizers; Heylo sponsorships are manual insertion orders; Nextdoor sells thread-adjacent impressions. No competitor lets a yoga studio bid on "yoga + 5 km" against a live calendar of groups and RSVPs. An open, self-serve sponsor marketplace attached to verified attendance is unclaimed.
+2. Friction-free creation is solved for parties, not for recurring groups. Luma/Partiful nailed the 2-minute one-off event, and Meetup still charges ~$45/mo plus a dated setup flow for the recurring-group case that actually retains users. A free, 2-minute path from idea → recurring group with dues, waivers, and chat in one flow exists nowhere.
+3. Nobody is user-owned: no protocol, no portable groups. Every competitor above is a silo — organizers rent audiences from Meta/Meetup/Circle and lose everything if they leave. No one offers an open protocol where groups, memberships, and reputation are portable and organizer economics are enforced (not revocable). In a field of landlords, a user-owned protocol is the structural differentiator.Aggregator and supply-source profiles (same criteria, separate class): see A.18, placed immediately after Appendix B so it reads in sequence with the aggregation strategy.
+
+
+Appendix B: Event Aggregation Strategy
+
+
+Meetup Killer acts as an IRL discovery aggregator in addition to a native event platform: it indexes events from other platforms and from long-tail local sources (municipal sites, local press, parish/town-festival pages such as romerias and fiestas de pueblo in Tenerife), and re-proposes them with attribution plus a deep link. Outbound signup/payment on the source platform is acceptable and intended — the click itself is the product (discovery share + affiliate/referral revenue).
+
+
+B.1 Why this is a gap
+
+
+Aggregation exists for mainstream supply — the gap is narrower and more valuable than first stated. Generalist (AllEvents), music (Bandsintown, Songkick), curated (Fever, DICE) and B2B-data (PredictHQ) aggregators already index commercial platform supply (see A.18). The remaining wedge has three parts:
+
+
+* Municipal long tail is unaggregated at scale. Ayuntamientos, romerias, fiestas de pueblo and local-press agendas are covered only by fragmented micro-sites (see A.18.11) — no scaled, geo-structured index exists. This is supply the incumbents structurally cannot reach.
+* No aggregator fuses discovery with native creation. AllEvents and Songkick are read-only discovery; they offer organizers no groups, RSVP, check-in or dues. Meetup Killer pairs the aggregated index with full native tooling, so discovery converts into owned supply.
+* No aggregator monetizes intent. Nobody attaches keyword/geo advertiser bidding to live IRL demand (see gap 1 in A.17). Aggregation supplies the intent-rich inventory; the sponsor marketplace monetizes it — a loop no aggregator or platform currently closes.
+
+
+Strategy refinement: treat licensed aggregator and partner feeds as commodity coverage (supply base, affiliate-aligned via REQ-032), and concentrate build effort on the long-tail pipeline (REQ-033), dedupe quality (REQ-029), and the ad-marketplace loop (REQ-015–021). Aggregators are benchmarks and potential feed partners, not the enemy — except where they refuse licensing, in which case they are simply excluded per the REQ-027 rule.
+
+
+
+
+B.2 Source model
+
+
+Source class
+	Ingestion method
+	Examples
+	Partner APIs (licensed)
+	Official event/affiliate APIs with terms
+	Eventbrite partner API, municipal open-data feeds
+	Public structured feeds
+	iCal, RSS, sitemap, schema.org/Event markup
+	Luma public calendars, ayuntamiento agendas, local press
+	Guided submission
+	Human or organizer-submitted links with verification
+	Town festivals, romerias, one-off community events
+	Prohibited
+	Scraping against ToS, login-walled extraction
+	Facebook Events, any source whose terms forbid it
+	Agentic collection (extends the table above — integral to the project, not a fallback):
+
+
+* Agentic web discovery: autonomous browsing agents crawl public municipal, cultural, parish and local-press pages that have no feeds or APIs (including PDF/image-based agendas); extraction proposes draft listings. Polite by rule: obeys robots.txt, per-domain rate limits, identifies as MeetupKiller crawler with contact.
+* Invited group assistants: an official assistant added to Telegram/WhatsApp/Discord groups BY group admins, with stored consent receipt and scope; parses event announcements into draft events attributed to the group. Admins confirm/publish, edit, or revoke. Never joins uninvited; never monitors private/encrypted groups without admin consent.
+* Community forwards: users forward event messages/links (e.g. viral WhatsApp flyers); the extraction queue produces draft listings citing the submitter; duplicates merge per REQ-029.
+
+
+
+
+Rule: collection is licensed feeds, public structured data, submitted links, polite agentic browsing of public web pages, or consent-based invited assistants. No credential-based extraction, no ToS-violating scraping, no uninvited monitoring of private or encrypted groups. Every aggregated listing carries attribution + canonical deep link; MeetupKiller never copies full ticketing inventory, only discovery metadata (title, time, geo, price band, availability state). Agents store hashes/pointers and minimal event facts; raw PII is redacted pre-storage and never lands on-chain.
+
+
+
+
+B.3 Requirements (canonical text in §4 — context only) (canonical text in §4 — context only) (canonical text in §4 — context only)
+
+
+
+
+Normative requirements REQ-027–033 and REQ-056–059 now live in §4 (Scope & Requirements) as the single canonical sequence. This section keeps the source model, strategy, risks, and open questions.
+B.4 Business-model effect
+
+
+Revenue lines become: (1) on-platform ad/keyword-geo bidding with 5% protocol fee (unchanged); (2) affiliate/referral share on outbound conversions (new, partner-dependent); (3) future: source platforms paying for boosted placement inside aggregated discovery (assumption, post-MVP). Network-share logic: every aggregated listing is a landing page (SEO-indexed) that funnels new users into native supply.
+
+
+B.5 Risks
+
+
+1. Source ToS enforcement (API key revocation, cease-and-desist) → mitigated by license-first posture, no prohibited extraction, per-source compliance register.
+2. Source blocking / feed decay → mitigated by multi-source dedupe (no single-source dependency) + submission lane fallback.
+3. Stale or wrong third-party data (time/cancel changes) → mitigated by refresh SLAs + user "report wrong info" path into the moderation queue.
+4. Liability for third-party content accuracy → mitigated by attribution (clearly labeled external), ToS disclaimer, takedown path covers aggregated listings identically.
+5. Competitor retaliation (delisting our links) → accepted; aggregation value exceeds any single source. 6. Messaging-platform enforcement (WhatsApp bans automation aggressively; Telegram restricts bulk clients) → invited/official-API posture only, per-platform compliance register, graceful degradation to the forwards lane (REQ-058).
+6. Extraction hallucination + over-collection (wrong dates, PII harvesting) → confidence scoring + organizer-confirm before publish (REQ-059), content minimization (event facts only), PII redaction pre-storage.
+
+
+B.6 Open questions
+
+
+* OQ-6 (Owner: Steve, due: pre-MVP): Which sources get API partnerships first (Eventbrite? municipal open data?), and what affiliate rates apply per partner? Proposed default (OQ-6): first partners Eventbrite partner API plus Tenerife municipal open-data feeds plus OcioCanarias/Canarian Pulse licensed ingestion; affiliate stance accept each partner standard rev-share, no exclusives, monthly settle, rates recorded per-partner in compliance register. Owner: Steve. Due: pre-MVP. (proposed) 
+* OQ-7 (Owner: Steve, due: pre-MVP): SEO/duplication policy — canonical tags pointing to source URLs vs self-canonical for ranking? (Assumption: canonical to source, aggregate pages still index on geo+keyword long tail.) Proposed default (OQ-7): canonical-to-source on all aggregated listings, self-canonical only on native events; aggregated pages still index on geo+keyword long tail with attribution + deep link per REQ-028. Owner: Steve. Due: pre-MVP. (proposed) 
+* OQ-8 (Owner: Steve, due: pre-MVP): Assistant delivery vehicle per platform (WhatsApp Business API vs Telegram Bot API vs bridge) and consent-receipt format; plus crawler politeness budget (domains/day) for launch.OQ-9 (Owner: Steve — DECIDED 2026-12-01 hybrid): Entity funds capped beta paymaster budget only, then escrow-funded gas (campaign escrow + ticketed-event gas budget) once the cap is exceeded or at open launch. OQ-10/OQ-11 (media rights + storage budget): see E.5 for full text. Proposed default (OQ-8): WhatsApp via Business API, Telegram via Bot API, Discord via official bot API only (no bridges/scraping); consent receipt stored as JSON {group, platform, admin, scope, timestamp, revoke-path}. Crawler budget: max 50 domains/day, max 1 req/5 s per domain, obey robots.txt, identify as MeetupKiller crawler with contact. Owner: Steve. Due: pre-MVP. (proposed) 
+
+
+A.18 Event Aggregators (separate class)
+
+
+*Scope: aggregator/discovery platforms that index events they don't (only) host — the supply class relevant to Appendix B (aggregation strategy, REQ-027 posture). Same criteria as A.1–A.15. Figures from company announcements, press, and reputable trackers; "(est.)" = third-party estimate. Pricing/coverage checked November 2026 and may have changed.*
+
+
+A.18.1 AllEvents (generalist aggregator — the model to study)
+
+
+* What it is: The world's largest pure event-discovery aggregator: indexes events across 40,000+ cities and sells organizers discovery + ticketing on top.
+* Event focus: Everything local (concerts, workshops, classes, expos, spiritual, nightlife); strongest in India/US long tail.
+* Business / revenue model: Organizers pay, explorers free. Free listing tier + paid discovery/promotion for organizers; ticketing fees on paid tickets sold via AllEvents (300K+ event professionals claimed, 2025). Effectively a freemium aggregator → ticketing funnel.
+* Scale: 20M+ monthly event explorers, 40,000+ cities, claims "a billion people" reached cumulatively (company, 15th-anniversary post 2025). Ahmedabad-founded (2010), still private.
+* Pros: Proves the pure-aggregator model scales without owning inventory; unbeatable long-tail/SEO coverage; organizer upsell (ticketing + promotion) monetizes free supply.
+* Cons: Listing quality uneven at long-tail scale; brand weak outside India/US;OUTBOUND dependency — conversion happens on organizer sites it doesn't control.
+* Lesson for Meetup Killer: This is the closest proof that aggregation-first + organizer-upsell works — copy the free-listing → paid-discovery funnel, but start geo-narrow (Tenerife) where AllEvents' coverage is thin.
+
+
+A.18.2 Bandsintown (music-tracking aggregator)
+
+
+* What it is: Artist-tracking concert discovery: users follow artists, get alerts when they play nearby; 700K artists manage listings via Bandsintown Manager.
+* Event focus: Live music only (concerts, tours, festivals).
+* Business / revenue model: Artists/promoters pay: Bandsintown Pro subscriptions + Promoted Emails/targeted fan campaigns (advertising to its 100M users + distribution via Spotify/Apple Music/YouTube integrations). Fans free.
+* Scale: 100M registered users, 2.3M events catalogued, 450M AI personalized recommendations/month (company, Oct 2025). Marketplace for artist services launched Oct 2025.
+* Pros: Best "never miss your artist" alert mechanic in the category; two-sided data (fan follows + artist listings) is a targeting goldmine; embedded distribution inside streaming apps.
+* Cons: Music-only — no classes, meetups, civic; promoter ad product competes directly with anything we build for music venues; no recurring-group layer.
+* Lesson for Meetup Killer: Copy the follow-and-alert mechanic per interest/keyword ("alert me for hiking + 10 km"), not just per artist.
+
+
+A.18.3 Songkick (concert discovery, Warner-owned)
+
+
+* What it is: Concert-discovery service (track artists → local gig alerts → ticket links), owned by Warner Music Group since July 2017 (assets + trademark).
+* Event focus: Live music only.
+* Business / revenue model: Fans free; monetization via ticket-affiliate/referral outbound (ticket partners pay per conversion) plus strategic value to WMG (artist data, tour routing). No public subscription or SaaS tier.
+* Scale: ~15M users at acquisition (2017, company); current MAU undisclosed — treat as flat-to-declining inside WMG (no standalone growth reporting since 2017).
+* Pros: Cleanest affiliate-discovery economics in music: zero inventory, revenue per outbound click/conversion — the exact REQ-032 shape.
+* Cons: Stagnant under corporate ownership (no product momentum vs. Bandsintown's 100M); music-only; affiliate rates set by ticket partners, not by Songkick.
+* Lesson for Meetup Killer: Songkick is the cautionary twin of Bandsintown: affiliate discovery works, but without organizer-side tooling you stagnate — pair affiliate revenue with native organizer products.
+
+
+A.18.4 Resident Advisor / RA Guide (electronic-music vertical)
+
+
+* What it is: The global electronic-music authority: editorial + listings (RA Guide) + ticketing (RA Tickets) + promoter SaaS (RA Pro), independent since 2001.
+* Event focus: Electronic/club culture (clubs, DJs, festivals, raves).
+* Business / revenue model: Promoters pay: RA Tickets take per ticket sold + RA Pro SaaS tooling (listing management, resale flow where extra resale revenue goes to the promoter); editorial builds the audience that promoters rent. Attendees free to browse.
+* Scale: Private; 6M electronic-music enthusiasts reached via listings (company, RA Tickets page 2025–26); ~20 staff (est.); profitable niche, never raised venture scale.
+* Pros: Proves a vertical aggregator can own its scene (editorial trust → listings → ticketing = full loop); resale product shares upside with promoters instead of scalpers; fiercely loyal supply side.
+* Cons: Single vertical; editorial cost base doesn't scale to all categories; closed to non-electronic supply.
+* Lesson for Meetup Killer: Vertical depth beats horizontal breadth for supply loyalty — own one scene per city (e.g. hiking/outdoors in Tenerife) the way RA owns clubs.
+
+
+A.18.5 Fever (curated experiences + proprietary supply)
+
+
+* What it is: Discovery marketplace for curated local experiences (Candlelight concerts, immersive pop-ups) that increasingly *produces* its own supply; acquired DICE June 2025.
+* Event focus: Curated urban leisure (immersive shows, concerts, food, pop-ups); proprietary Fever Originals + third-party listings.
+* Business / revenue model: Attendees pay: ticket margin on Fever-sold experiences (Fever is often the promoter, not just the channel) + partner-revenue share; organizers/promoters pay for placement/audience. Last valued $1.8B (2023); $100M+ raised June 2025 (L Catterton, Point72); 20× revenue growth claimed 2025 (company).
+* Scale: $1.8B valuation (2023); operates in 30+ countries incl. Spain (Madrid HQ roots); post-DICE acquisition it absorbs DICE's fan-first ticketing volume (2025).
+* Pros: Proves curation + proprietary supply beats pure aggregation on unit economics; Spanish roots = relevant partner/competitor for Canarias expansion; DICE deal adds credible ticketing.
+* Cons: Heavy, centralized, capital-intensive (needs $100M rounds — the opposite of our posture); proprietary-supply model doesn't cover municipal long tail (romerías, fiestas); competes with local organizers rather than empowering them.
+* Lesson for Meetup Killer: Don't out-Fever Fever — aggregate the supply Fever ignores (municipal, community, recurring groups) and let Fever be a *source*, not the enemy.
+
+
+A.18.6 DICE (fan-first ticketing discovery, now Fever-owned)
+
+
+* What it is: Mobile-first ticketing platform with discovery feed ("tickets for your kind of shows"), famed for anti-scalping (locked, in-app, refundable tickets); acquired by Fever June 2025 (terms undisclosed, Davis Polk advised).
+* Event focus: Gigs, club nights, comedy, culture — young urban going-out.
+* Business / revenue model: Promoters/fans pay via ticket fees (booking fee per ticket; exact take varies by market); discovery itself free. Pre-acquisition: venture-funded, scaling on ticket volume, not SaaS.
+* Scale: Pre-deal: millions of users across UK/US/EU (company claims; no audited MAU). Post-June 2025 consolidated into Fever; standalone figures discontinued.
+* Pros: Best anti-fraud/waitlist mechanics in ticketing (locked tickets kill scalping); discovery feed converts browsing → purchase better than static listings.
+* Cons: Now part of Fever — partnership means negotiating with a potential competitor; ticket-fee model taxes cheap/community tickets; no aggregator posture (DICE lists only DICE-ticketed events).
+* Lesson for Meetup Killer: Copy the locked-ticket/waitlist anti-scalp pattern for high-demand native events; treat DICE/Fever as an affiliate *source* (REQ-032), never a dependency.
+
+
+A.18.7 10times (B2B event directory)
+
+
+* What it is: The largest B2B-events directory: trade shows, conferences, expos worldwide with exhibitor/visitor info; unfunded, Noida-based (founded 2014).
+* Event focus: Business events only (trade shows, conferences, seminars, workshops).
+* Business / revenue model: Organizers/exhibitors pay: paid listing promotion, lead-gen/enquiry products, and event-marketing services. Visitors free. No ticketing take rate — it sells *leads*, not tickets.
+* Scale: Private, unfunded; global rank ~40K (HypeStat 2025–26, est.); claims largest B2B-event database; traffic in low single-digit millions/month (est.).
+* Pros: Proves a bootstrapped, SEO-driven directory monetizes via organizer-paid promotion without any ticketing; B2B organizers pay more per lead than consumer ones.
+* Cons: B2B-only; listing UX dated; lead quality complaints common; no consumer discovery or recurring-group logic.
+* Lesson for Meetup Killer: The "directory + paid organizer promotion" model works even unfunded — our consumer directory can copy its SEO playbook (one indexed page per event) from day one.
+
+
+A.18.8 Evvnt (B2B2C event-distribution network)
+
+
+* What it is: Event-syndication infrastructure: organizers submit once, Evvnt distributes to 5,500+ publisher/local-media calendar sites reaching 43M+ consumers; 5M+ submissions processed, 12+ years operating (company claims 2025–26).
+* Event focus: All local events (publishers' calendars skew civic/entertainment).
+* Business / revenue model: Two-sided B2B: organizers pay per-event submission/distribution fees (single-submit syndication) and publishers (local media groups, e.g. TownNews partnership 2020) pay for or revenue-share calendar products with paid promoted placements + ticketing.
+* Scale: 5,500+ site network, 43M+ consumer audience, 5M+ submissions, 139+ countries (company claims). Ticketing added via Geotix acquisition (2020).
+* Pros: The only player proving *syndication* (not destination) monetizes — organizers pay to be everywhere at once; publisher network is exactly the local-press channel our Tenerife long tail needs.
+* Cons: Invisible consumer brand (nobody "goes to Evvnt"); per-submission fees tax small organizers; publisher footprint is US/UK-weighted, thin in Spain.
+* Lesson for Meetup Killer: Syndication is a revenue line, not just a cost: let organizers pay to push native events *out* to publisher calendars while we pull external events *in*.
+
+
+A.18.9 PredictHQ (event-data API, B2B infrastructure)
+
+
+* What it is: Not a consumer destination at all — a cleaned, ranked event-data firehose (19 categories, decade+ history) sold as an API for demand forecasting, staffing, and pricing (customers in travel, retail, mobility).
+* Event focus: All high-impact events (concerts, sports, conferences, severe weather, terrorism alerts) — machine-readable, not browsable.
+* Business / revenue model: Enterprises pay SaaS/API: tiered data-licensing (demand-based pricing; free trial, demo-gated). Sustainably profitable as of Q1 2025 off record 2024 ARR growth (company); ~$3.8M revenue 2024 (Latka, est.); ~$33M raised total.
+* Scale: Millions of events worldwide across 19 categories; profitable at ~78 staff (2025–26 figures, est./company).
+* Pros: Proves cleaned event data *itself* is a sellable product (second revenue line beyond ads/affiliate); verification/ranking pipeline is the technical reference for our dedupe (REQ-029) and freshness (REQ-030) requirements.
+* Cons: Enterprise-only pricing (out of reach for community organizers); no consumer discovery; coverage skews to demand-moving mega-events, not romerías.
+* Lesson for Meetup Killer: Treat our normalized event graph as a future data product (PredictHQ-for-the-long-tail), and copy their verify-rank-dedupe pipeline for REQ-029/030.
+
+
+A.18.10 Atrápalo (Spain-relevant leisure marketplace) 🇪🇸
+
+
+* What it is: Barcelona-based online leisure/travel seller (shows, theatre, activities, restaurants, getaways) — the closest Spanish incumbent covering ticketed leisure discovery + checkout.
+* Event focus: Ticketed leisure (theatre, musicals, experiences, restaurants, travel packs); weak at free/community/recurring events.
+* Business / revenue model: Consumers pay ticket price + management fees; Atrápalo takes supplier commission/margin. €230M+ turnover in Spain 2023 (+10% YoY, company via El Nacional Jan 2024); 1.5M theatre tickets sold 2023 (company).
+* Scale: €230M+ Spain turnover 2023; theatre-ticket leader nationally (1.5M, 2023); operates Spain/Italy/LatAm; private, profitable.
+* Pros: Only scaled player proving Spanish consumers buy leisure through a domestic aggregator-checkout; supplier relationships (theatres, venues) transfer to partnership talks; brand trust in-market.
+* Cons: Ticketed-leisure only — zero coverage of free, municipal, or recurring-group supply (our wedge); commission model repeats Eventbrite's small-ticket punishment; no API/affiliate posture toward third-party discovery.
+* Lesson for Meetup Killer: Atrápalo owns Spanish *ticketed* leisure — flank it with everything free, municipal, and recurring, then negotiate affiliate/partner terms from a position of complementary (not overlapping) supply.
+
+
+A.18.11 Canary long-tail: OcioCanarias + Canarian Pulse (municipal-adjacent agendas) 🇮🇨
+
+
+* What it is: Tenerife/Canary event agendas that re-publish municipal and press listings (ayuntamiento programs, fiestas de pueblo, romerías) with dates, venues, and source links — the human-powered version of our REQ-033 submission lane.
+* Event focus: Canary local leisure (concerts, fiestas, culture, family) sourced substantially from ayuntamientos and local press.
+* Business / revenue model: Readers free; monetization via display ads/affiliates (standard niche-publisher model; no ticketing take rate disclosed). Small independent operators.
+* Scale: Niche-island scale (single-digit staff, est.); no public traffic figures — treat as small but authoritative for Tenerife discovery (daily-updated, municipio-structured).
+* Pros: They already solved the hardest problem — normalizing ayuntamiento/fiesta supply nobody else indexes; municipio-level structure matches our geo model; potential day-one feed/submission partners, not competitors.
+* Cons: Manual curation (no API, no structured feeds guaranteed); coverage limited to the islands; no organizer tooling or ticketing.
+* Lesson for Meetup Killer: Partner, don't rebuild: these agendas are REQ-027 source #1 (structured-feed or licensed ingestion) and REQ-033's proof that municipal supply converts — sign them before scaling beyond Tenerife.
+
+
+A.18.12 Aggregator cross-comparison table (same columns as A.16)
+
+
+Aggregator
+	Event focus
+	Who pays
+	Organizer cost
+	AllEvents
+	All local, long tail
+	Organizer (promo + ticketing)
+	Free list; paid promo
+	Bandsintown
+	Live music
+	Artist/promoter (Pro + ads)
+	Pro sub + promo spend
+	Songkick
+	Live music
+	Ticket partner (affiliate)
+	N/A (no organizer tools)
+	Resident Advisor
+	Electronic/clubs
+	Promoter (tickets + Pro)
+	Ticket take + Pro
+	Fever
+	Curated experiences
+	Attendee (ticket margin)
+	Placement/rev-share
+	DICE (Fever)
+	Gigs/clubs/comedy
+	Promoter/fan (ticket fees)
+	Per-ticket fee
+	10times
+	B2B trade shows
+	Organizer (promo + leads)
+	Paid promo/lead-gen
+	Evvnt
+	All local (via publishers)
+	Organizer + publisher
+	Per-submission fee
+	PredictHQ
+	All high-impact (API)
+	Enterprise (data license)
+	N/A (B2B data)
+	Atrápalo 🇪🇸
+	Ticketed leisure (ES)
+	Consumer/supplier margin
+	Supplier commission
+	OcioCanarias et al. 🇮🇨
+	Canary local/municipal
+	Advertiser
+	Free (they scrape you)
+	
+
+Table continued — first column repeated for readability.
+Aggregator
+	Attendee cost
+	Ads / sponsor tools
+	Geo / IRL strength
+	Decentralization
+	AllEvents
+	Free browse / ticket price
+	★★★☆☆ (paid discovery)
+	★★★★★ (40K cities)
+	None
+	Bandsintown
+	Free
+	★★★★☆ (fan targeting)
+	★★★★☆ (100M users)
+	None
+	Songkick
+	Free
+	None
+	★★★☆☆ (flat post-2017)
+	None
+	Resident Advisor
+	Free browse / ticket price
+	★★☆☆☆ (scene-native)
+	★★★☆☆ (global scene)
+	None
+	Fever
+	Ticket price
+	★★★☆☆ (placement)
+	★★★★☆ (30+ countries)
+	None — centralized
+	DICE (Fever)
+	Ticket + fee
+	None
+	★★★☆☆ (UK/US/EU)
+	None
+	10times
+	Free
+	★★☆☆☆ (paid listings)
+	★★★☆☆ (global B2B)
+	None
+	Evvnt
+	Free
+	★★★☆☆ (promoted placements)
+	★★★★☆ (5.5K sites, 43M reach)
+	None
+	PredictHQ
+	N/A
+	None
+	★★★★★ (global machine coverage)
+	None — proprietary API
+	Atrápalo 🇪🇸
+	Ticket + fees
+	★★☆☆☆
+	★★★★☆ (Spain)
+	None
+	OcioCanarias et al. 🇮🇨
+	Free
+	★☆☆☆☆
+	★★★☆☆ (islands, deep)
+	None
+	
+
+
+
+A.18.13 How each sources its supply (matters for REQ-027 posture)
+
+
+* AllEvents: organizer self-submission + crawler ingestion of public listings + ticketing lock-in; lesson: submission + crawl combo scales, but only crawl what ToS allows.
+* Bandsintown: artist/manager direct entry (Bandsintown Manager) + licensed ticket-partner feeds (Spotify/Apple/YouTube distribution); lesson: give *suppliers* a free tool and supply files itself.
+* Songkick: ticket-partner affiliate feeds + artist tracking data; lesson: affiliate feeds are the cheapest licensed supply — start here for concerts.
+* Resident Advisor: promoter direct entry via RA Pro/Tickets (supply follows tooling); lesson: ticketing SaaS pulls supply without any crawling.
+* Fever: proprietary production (Originals) + partner ingestion; lesson: producing supply is capital-heavy — excluded for us.
+* DICE: promoter/venue direct onboarding (ticketed-only); lesson: ticketed-only sourcing misses the free long tail by design.
+* 10times: organizer submission + SEO-driven self-listing incentive; lesson: "list free, pay for visibility" makes organizers *want* to supply data.
+* Evvnt: organizer single-submission syndication + publisher-calendar network effects; lesson: be the pipe (in *and* out), not just the destination.
+* PredictHQ: thousands of public + proprietary sources, cleaned/ranked by ML pipeline; lesson: the reference architecture for our REQ-029 dedupe + REQ-030 freshness SLAs.
+* Atrápalo: direct supplier contracts (theatres, venues, activity providers); lesson: contracted supply converts best — replicate per-vertical in Tenerife (theatres, clubs, outdoor operators).
+* OcioCanarias / Canarian Pulse: manual curation of ayuntamiento programs, fiesta posters, and local press; lesson: our REQ-033 submission lane + classifier must automate exactly this human workflow (URL → structured data → review → publish).
+
+
+Appendix C: Pro/Con Adoption Matrix
+
+
+Scope: 26 profiles — 15 competitor profiles (COMPETITORS-v0.1 A.1–A.15) + 11 aggregator profiles (AGGREGATORS-v0.1 / PRD Appendix B A.18.1–A.18.11). Owner directive: adopt as many pros as possible, eliminate all cons. Existing REQs: REQ-001–038 (PRD-v0.1-draft, do not renumber). New proposals: REQ-039–055. "Covered" = existing REQ already satisfies the pro / eliminates the con. "NEW" = gap requiring a new requirement (full text in C.3). Overlapping pros/cons are deduped into one row with all source competitors listed.
+
+
+C.1 Adopted pros table (pro | competitor | covered-by-or-new-REQ)
+
+
+#
+	Pro (deduped)
+	Competitor(s)
+	Covered by existing REQ or NEW REQ
+	P-01
+	Recurring-group core (join group, repeat meetups, group namespace + co-organizers)
+	Meetup; Facebook Groups; Heylo; OpenSports
+	Covered: REQ-009 (group + geo event), REQ-010 (RSVP mgmt), REQ-014 (co-organizers)
+	P-02
+	Geo discovery (map viewport + radius, geo-structured index, municipio/neighborhood geo)
+	Meetup (10K cities); Eventbrite; Nextdoor; AllEvents; OcioCanarias
+	Covered: REQ-002 (map/radius/keyword/date rank)
+	P-03
+	SEO / discovery moat (one indexed page per event, long-tail geo+keyword landing pages)
+	Meetup; AllEvents; 10times
+	NEW REQ-047 (SEO-indexed public pages; canonical policy per OQ-7) — REQ-002 covers ranking, not indexability
+	P-04
+	AI-search / relevance ranking upgrades (+20% RSVPs pattern)
+	Meetup
+	Covered: REQ-002 (rank) + REQ-017 (deterministic bid clearing); ranking quality loop via metrics §10
+	P-05
+	Best-in-class checkout, payouts, fraud handling at scale
+	Eventbrite
+	Covered: REQ-035 (in-app purchase, instant settle, refunds), REQ-034 (signed QR ticket), REQ-036 (validated scan)
+	P-06
+	Sponsored-discovery / Ads product (organizers + local advertisers pay for demand; +83% pattern; paid discovery, promoted emails, placement)
+	Eventbrite; AllEvents; Bandsintown; 10times; Evvnt
+	Covered: REQ-013 (creator self-promo) + REQ-015/016/017/018 (campaign, escrow, clearing, fee-split) + REQ-022 (frequency caps)
+	P-07
+	Self-serve keyword/geo bidding on live IRL demand (A.17 gap 1 — nobody does this)
+	None (wedge vs Heylo manual, Nextdoor impressions, LinkedIn B2B)
+	Covered: REQ-015 + REQ-017 + REQ-018 (core monetization engine)
+	P-08
+	2-minute frictionless creation flow (minimal fields, no guest account needed on invite side)
+	Luma
+	NEW REQ-039 (≤5-field creation SLA, recurring-group templates) for creation side; guest side in REQ-040
+	P-09
+	Beautiful / meme-native event pages + share-by-text-link
+	Luma; Partiful
+	NEW REQ-039 (page templates) + NEW REQ-050 (share/embeds); content-hash pinning covered by REQ-009
+	P-10
+	Approval + paid-waitlist mechanics, caps, waitlist auto-promote
+	Luma; OpenSports; DICE
+	Covered: REQ-010 (cap/waitlist/remove) + REQ-037 (tiers, auto-promote with expiring hold)
+	P-11
+	Zero-friction guest side (link + phone, no account/app; funding/raising via links)
+	Partiful; Luma
+	NEW REQ-040 (public-link RSVP via phone/email, no account; .ics/calendar; link-pay upgrade path via REQ-035)
+	P-12
+	Invite-to-RSVP conversion engine (text blasts, reminders, calendar sync, friend-graph invites)
+	Partiful; Facebook; Luma (CRM + calendar follows)
+	NEW REQ-045 (blasts/reminders/calendar-sync/CRM; free reach to own members, no invite caps)
+	P-13
+	Free organic creation + free reach to own members (no pay-to-reach)
+	Facebook; LinkedIn; Nextdoor
+	NEW REQ-045 (free reach) + NEW REQ-055 (no organizer subscription); creation covered by REQ-009
+	P-14
+	Groups persistence between events (community survives any single event)
+	Facebook Groups; Discord (servers); Circle
+	Covered: REQ-009 (persistent group namespace) + NEW REQ-041 (chat lite keeps it alive)
+	P-15
+	Persistent per-group chat between meetups (simple, not overwhelming)
+	Discord; Heylo
+	NEW REQ-041 (per-group/event thread, mute-by-default, simpler-than-Discord constraint)
+	P-16
+	Roles, bots/moderation depth, organizer controls (scoped co-org roles, remove spammers)
+	Discord; Circle
+	Covered: REQ-014 (scoped co-organizer roles) + REQ-010 (remove spammers) + REQ-011 (classifiers); extensibility note in REQ-041
+	P-17
+	Sponsor/brand access products (Quests, sponsored challenges, group sponsorships, brand deals)
+	Discord (Quests); Strava (Red Bull/Adidas); Heylo (cash sponsorships)
+	NEW REQ-049 (sponsored challenges/quests/group sponsorships on REQ-015–018 rails); manual-sales gap closed by REQ-017 self-serve clearing
+	P-18
+	All-in-one hosting (community + payments; branded spaces; email/automation)
+	Circle; Mighty Networks
+	Partial: payments covered REQ-035; branding NEW REQ-053 (lite: logo/banner/link, no full white-label); email/automation NEW REQ-045; courses/cohorts explicitly out of scope (no REQ — online-course DNA rejected)
+	P-19
+	Host monetization: paid memberships/dues, unlimited-members pricing, avg ~$48/mo pattern
+	Mighty Networks; Heylo
+	NEW REQ-042 (native dues/memberships/tiers) + NEW REQ-055 (no per-member SaaS tax; 1% ticket fee only per REQ-035)
+	P-20
+	Purpose-built recurring-IRL depth (waivers, dues, attendance, rosters, recurring slots, check-in tooling)
+	Heylo; OpenSports; Mighty (check-in)
+	NEW REQ-042 (waivers/dues/rosters/recurring slots); check-in covered REQ-005/036; tiers covered REQ-037
+	P-21
+	Newcomer/solo-join matching per event ("join solo", Plans nudge, "seat me with people")
+	Bumble For Friends; Timeleft
+	NEW REQ-043 (solo-join toggle + compatibility auto-seating; organizer-less bootstrap mode)
+	P-22
+	Engineered-serendipity / format depth proving people pay for hosted social (1.4→2.2/mo pattern)
+	Timeleft
+	NEW REQ-043 (same as above; lightweight matching, no centralized venue/seating ops — heavy-ops model explicitly rejected)
+	P-23
+	Professional targeting + prefilled registration + lead-sync to CRM
+	LinkedIn Events
+	Partial: targeting covered REQ-015 (keyword/geo/tags); prefilled + CRM sync NEW REQ-051 (privacy-preserving webhook, aggregate-only per REQ-020)
+	P-24
+	Vertical full-loop ownership (editorial trust → listings → ticketing; loyal supply; resale favoring promoter)
+	Resident Advisor
+	Covered: listings+ticketing loop REQ-009/027/035; resale-favors-promoter covered REQ-038 (face-value cap, promoter-set transfer/refund rules per REQ-037); editorial-team model rejected (replaced by REQ-011 classifiers + REQ-033 submission lane)
+	P-25
+	Habit loop (record → post → kudos) + activity-proof / streaks / clubs + challenges retention
+	Strava
+	NEW REQ-052 (workout/social-proof import + attendance streaks + native challenges; no tracking rebuild)
+	P-26
+	Hyperlocal geo-advertiser demand proof + local-business relationships as distribution
+	Nextdoor; Atrápalo (ES suppliers)
+	Covered: demand captured REQ-015/016/017 (keyword/geo escrow clearing); supplier contracting applied via REQ-027 licensed feeds + REQ-032 affiliate (OQ-6)
+	P-27
+	Neighborhood/identity verification building trust
+	Nextdoor
+	NEW REQ-048 (organizer/venue verification badges; geo-scope rules per OQ-5); moderation backbone covered REQ-011/025
+	P-28
+	Pure-aggregator scale without owning inventory (20M explorers/40K cities pattern) + free-listing → paid-discovery funnel
+	AllEvents; 10times ("list free, pay for visibility")
+	Covered: REQ-027 (licensed/structured ingestion) + REQ-028 (attribution/deep-link) + REQ-013 (paid-discovery upsell) + REQ-032 (ticketing/affiliate upsell)
+	P-29
+	Follow-and-alert mechanic ("never miss your artist" → "alert me for hiking + 10 km") + two-sided targeting data
+	Bandsintown
+	NEW REQ-044 (per-user keyword/geo/category alerts; targeting data feeds REQ-017)
+	P-30
+	Affiliate-discovery economics (revenue per outbound click/conversion, zero inventory)
+	Songkick (REQ-032 shape); Atrápalo (potential partner)
+	Covered: REQ-031 (outbound conversion tracking, no PII) + REQ-032 (affiliate rev-share line)
+	P-31
+	Locked-ticket anti-scalp + refundable in-app tickets; duplicate-scan rejection
+	DICE; RA (resale to promoter)
+	Covered: REQ-034 (single-use nonce QR) + REQ-036 (offline-capable validation, dupes rejected) + REQ-038 (face-value cap)
+	P-32
+	Discovery-feed browse → purchase conversion (feed, not static listings)
+	DICE
+	Covered: REQ-002 (ranked discovery) + REQ-035 (instant in-app purchase); feed-ranking quality via §10 instrumentation
+	P-33
+	Syndication monetizes (single-submit push to 5.5K publisher calendars; pipe in AND out) + social/streaming distribution (TikTok, Spotify/Apple/YouTube embeds)
+	Evvnt; Eventbrite (TikTok); Bandsintown (streaming embeds)
+	NEW REQ-050 (paid out-syndication + share/embeds; inbound covered REQ-027)
+	P-34
+	Cleaned event data itself as a sellable product (verify-rank-dedupe pipeline reference)
+	PredictHQ
+	Covered for MVP pipeline: REQ-029 (dedupe/merge, source ranking) + REQ-030 (freshness SLAs); productization NEW REQ-054 (data-licensing API, post-MVP)
+	P-35
+	Municipal/long-tail normalization (ayuntamiento/fiesta/romería supply nobody else indexes; municipio structure; day-one partners)
+	OcioCanarias / Canarian Pulse
+	Covered: REQ-027 (source #1 ingestion) + REQ-033 (URL-submission → extract → review → publish lane)
+	P-36
+	Free consumer discovery + advertiser-pays model (neighbors/readers/fans free)
+	Nextdoor; Facebook; Songkick; Atrápalo (browse free)
+	Covered: REQ-002/003 (free discovery + gasless RSVP) + REQ-018 (advertiser fee carries business) + NEW REQ-055 (explicit free-organizer guarantee)
+	P-37
+	Curated/partner supply signals (Spanish roots, theatre/venue relationships, DICE-grade ticketing as source)
+	Fever; Atrápalo; DICE
+	Covered as SOURCES not rebuilds: REQ-027 (licensed ingestion) + REQ-032 (affiliate terms); proprietary-production model explicitly rejected per B.1 refinement (capital-heavy, competes-with-organizers)
+	
+
+
+
+C.2 Eliminated cons table (con | competitor | eliminated-by-or-new-REQ)
+
+
+#
+	Con (deduped)
+	Competitor(s)
+	Eliminated by existing REQ or NEW mitigation REQ
+	C-01
+	Organizer-pays SaaS tax (~$45–199/mo, per-group plans, per-submission fees) + fee hikes destroying trust
+	Meetup; Circle; Mighty; Heylo; OpenSports; Evvnt (per-submission)
+	NEW REQ-055 (no organizer subscription; ads 5% + tickets 1% minimal only) + Covered REQ-018/035 (fee math) + NEW REQ-046 (portability removes lock-in leverage)
+	C-02
+	High take rates punishing small/cheap tickets (~9.9% blended; 3.7%+$1.79+2.9%; 5%+Stripe; per-ticket fees; supplier commissions)
+	Eventbrite; Luma; DICE; Atrápalo; Heylo payments cut
+	Covered: REQ-035 (1% minimal default, adjustable) + REQ-038 (face-value cap) + OQ-2 principle (advertising carries the business)
+	C-03
+	Trust burns (organizer-fee reversals, layoffs, volume decline −10%, Apple-clone risk, stale corporate ownership)
+	Eventbrite; Meetup; Partiful (Apple Invites); Songkick (WMG stagnation)
+	Covered: REQ-018 (on-chain deterministic fee-split, parameterized not revocable) + REQ-009/010 (native organizer tooling prevents Songkick-style stagnation) + NEW REQ-046 (exit-ability keeps fees honest)
+	C-04
+	No protocol / siloed / rented audience (leave = lose everything; host silos; no portability)
+	Meetup; Facebook; Circle; Mighty; Heylo; all aggregators (None)
+	NEW REQ-046 (open protocol, member-list/reputation export, third-party indexers) — protocol-permissionless premise made testable
+	C-05
+	Dated UX vs Luma/Partiful; slow multi-field setup; every extra field = churn
+	Meetup; 10times (dated listing UX)
+	NEW REQ-039 (2-min creation bar, templates) + NEW REQ-040 (guest-side zero-friction)
+	C-06
+	Weak ticketing/sponsor tooling; no advertiser product; no dues/membership depth
+	Meetup; Luma; Partiful; Facebook; Discord; Circle
+	Covered: REQ-034–038 (ticketing first-class) + REQ-015–018 (sponsor marketplace); dues depth NEW REQ-042
+	C-07
+	No recurring-group graph / no public events / matching ≠ community (singles-only, invite-only, matching-only)
+	Eventbrite; Luma; Partiful; Bumble; Timeleft (no user groups)
+	Covered: REQ-009 (groups + recurring events) + NEW REQ-043 (solo-join converts matching into group retention)
+	C-08
+	Weak / link-driven / invite-only discovery; no geo/IRL discovery; invisible consumer brand
+	Luma; Partiful; Discord; Evvnt (invisible)
+	Covered: REQ-002 (geo/keyword discovery) + NEW REQ-044 (alerts) + NEW REQ-047 (SEO pages make inventory findable)
+	C-09
+	Concentration risk (tech scenes only; US-only 90%+; B2B-only; music-only; sports-only; single vertical; islands-only)
+	Luma; Partiful; LinkedIn; Bandsintown; Songkick; OpenSports; RA; 10times; OcioCanarias
+	Covered by scope + rollout: REQ-002/009 (all-interest, all-geo model) + Phase 1 geo-narrow Tenerife wedge (depth before breadth) + REQ-027 multi-source (no single-vertical dependency)
+	C-10
+	Monetization unproven / subscription-thin / loss-making (add-ons only, Nitro low-single-digit %, +4% growth GAAP losses)
+	Partiful; Discord; Nextdoor
+	Covered: REQ-018 (5% ad fee) + REQ-035 (1% ticket fee) + REQ-032 (affiliate second line) — three-line model replaces unproven single lines
+	C-11
+	Algorithmic decay of organic reach (pay-to-reach-own-members, <0.1% engagement); invite caps (1,000/wk)
+	Facebook; LinkedIn
+	NEW REQ-045 (free reach to own members; no pay-to-reach; no artificial invite caps)
+	C-12
+	Privacy/trust baggage; youth exodus; exact-address exposure
+	Facebook; (Strava paywall irritation)
+	Covered: REQ-008 (per-user filters) + Privacy NFR (aggregate-only reporting REQ-020, truncated pins per OQ-5, GDPR off-chain deletion) + NEW REQ-041 (mute-by-default chat avoids Discord-style overwhelm)
+	C-13
+	Overwhelming for non-gamers; complexity excluding casual organizers (pricey + complex SaaS, course DNA)
+	Discord; Mighty; Circle
+	NEW REQ-041 (simplicity constraint: thread-only, no roles/bots complexity in MVP) + NEW REQ-055 (free tier starts free) + courses excluded by scope
+	C-14
+	Online-first: no geo discovery, dues-in-person, venue logic, calendaring/RSVP depth
+	Circle; Mighty; Discord
+	Covered: REQ-002 (geo) + REQ-003/004/010 (RSVP mgmt) + NEW REQ-042 (in-person dues/venue/rosters)
+	C-15
+	Manual sponsorship sales (no self-serve bidding); promoter ad product that would compete with ours
+	Heylo (manual IOs); Bandsintown (competing ad product)
+	Covered: REQ-015/016/017 (self-serve keyword/geo bidding + escrow + deterministic clearing); competition answer: complementary supply wedge (municipal/recurring per B.1), not head-on music-venue fight
+	C-16
+	Centralized + heavy ops (venues, seating, support; 100 staff; proprietary Originals needing $100M rounds)
+	Timeleft; Fever
+	Eliminated by design: NEW REQ-043 (software matching, no central hosting ops) + B.1 refinement (aggregate Fever-ignored supply; Fever as REQ-032 source, never dependency) — no proprietary-production REQ proposed
+	C-17
+	Pricey for diners/attendees (subscription + meal; ticket + fees)
+	Timeleft; Atrápalo/DICE fees
+	Covered: REQ-035 (1% minimal; organizer-set face value; no platform subscription passed to attendees) + REQ-003 (free RSVPs stay free)
+	C-18
+	City-depth fragility (325→220 retreat); brand weak outside home market
+	Timeleft; AllEvents (weak outside IN/US); Evvnt (thin in Spain)
+	Covered: Phase 1 single-city launch (Tenerife depth first) + REQ-033 (long-tail lane fills where AllEvents thin) + REQ-027 licensed municipal feeds (OQ-6)
+	C-19
+	Professional-only / B2B-only: useless for social/hobby; needs third-party broadcast tools; ad costs high for small organizers
+	LinkedIn; 10times
+	Covered: REQ-002/009 (consumer-social core) + REQ-013 (small-organizer self-promo on same rails, no minimum implied) + REQ-035 in-house ticketing (no third-party broadcast needed)
+	C-20
+	Tracking-first not event-first (no RSVP/ticketing/dues); paywalled discovery features; ~2% premium penetration
+	Strava
+	Covered: REQ-003/034–036 (event-first RSVP→ticket→scan loop); discovery/RSVP never paywalled per NEW REQ-055; activity data integrated not rebuilt via NEW REQ-052
+	C-21
+	Engagement skewed to complaints/crime; events as sidecar not engine; slow growth
+	Nextdoor
+	Covered: event-first scope (REQ-002/009) + NEW REQ-044 (intent alerts beat thread doomscroll) + REQ-008 (filters hide unwanted categories)
+	C-22
+	Long-tail quality uneven; stale/cancelled listings; affiliate rates set by partners; outbound conversion on sites we don't control
+	AllEvents; Songkick
+	Covered: REQ-029 (dedupe/merge) + REQ-030 (refresh SLAs, 24h auto-unlist) + REQ-011 (pre-publish classifiers) + REQ-031/032 (tracked outbound converts dependency into revenue); multi-source rule in REQ-027 removes single-partner leverage
+	C-23
+	Closed / ticketed-only sourcing misses free long tail by design; no API/affiliate posture; no organizer tooling
+	DICE; Atrápalo; Songkick
+	Covered: REQ-027 (licensed + structured + submission — free/municipal explicitly in scope) + REQ-033 (municipal lane) + REQ-009/010 (native tooling prevents stagnation trap)
+	C-24
+	Editorial cost base doesn't scale; manual curation with no API/feeds
+	RA; OcioCanarias
+	Covered: REQ-033 (automate the human workflow: URL → structured extract → classifier + human review → publish) + REQ-011 (classifier pre-screen); no editorial-staff model
+	C-25
+	Partnership-means-negotiating-with-competitor (Fever/DICE consolidation); source ToS enforcement / delisting risk
+	DICE/Fever; B.5 risks
+	Covered: REQ-027 license-first rule (no ToS-violating scrape, no credential extraction) + REQ-029 (no single-source dependency) + B.5 mitigations (compliance register, submission-lane fallback); Fever/DICE treated as REQ-032 affiliate sources
+	C-26
+	Lead-quality complaints; enterprise-only data pricing out of reach for community organizers
+	10times; PredictHQ
+	Covered: REQ-020 (verified-attendance attribution beats lead-gen) + REQ-002/009 (consumer discovery free); enterprise pricing eliminated by NEW REQ-054 sequencing (community product first, data API post-MVP)
+	C-27
+	Tiny scale / no network effects yet (startup stage, thousands of groups, undisclosed users)
+	Heylo; OpenSports
+	Covered: aggregation strategy (REQ-027/028/033) bootstraps liquidity before native density + Phase 1 city focus + NEW REQ-043 (organizer-less bootstrap mode)
+	C-28
+	Dating-app stigma; parent-company decline constraining investment
+	Bumble
+	NEW REQ-043 (platonic solo-join inside trusted group context, no dating graph) + business-model independence via REQ-018/032/035 (no parent-company dependency)
+	C-29
+	No local-business ad product; no cross-vertical discovery; no sponsor marketplace
+	Strava; OpenSports
+	Covered: REQ-015–018 (local keyword/geo marketplace IS the local-business ad product) + REQ-002 (cross-vertical geo search)
+	C-30
+	No-shows with no consequence (Meetup-loop flake) + scalping/bots draining value
+	Cross-cutting (Meetup; DICE scalping; paymaster-abuse risk)
+	Covered: REQ-023 (no-show decreases reputation, batched attestations) + REQ-006 (visible score/history) + REQ-036 (single-use QR, dupes rejected) + REQ-038 (face-value cap) + Risk-4 mitigations (paymaster rate limits + reputation-gated gaslessness)
+	
+
+
+
+C.3 Requirements REQ-039–055 (canonical text in §4)
+
+
+Numbering continues the PRD sequence; none reuse REQ-001–038. Priority scale matches PRD (P0 MVP-blocker, P1 near-term, P2 post-MVP). Each item: priority + rationale + acceptance hint.
+
+
+
+
+Normative requirements REQ-039–055 now live in §4 (Scope & Requirements) as the single canonical sequence. The adoption/elimination tables above and the traceability note below are unchanged.
+Traceability note: REQ-039–055 cover P-03, P-08, P-09, P-11–P-15, P-17–P-23 (parts), P-25, P-27 (part), P-29, P-33–P-36 (parts); and mitigate C-01, C-03–C-06 (parts), C-08, C-11–C-14, C-16, C-18 (part), C-20–C-21 (parts), C-26 (part), C-28. All other pros/cons trace to REQ-001–038, rollout phasing (§12), or explicit scope exclusions (no proprietary supply production, no course builders, no editorial staff).
+
+
+Appendix D: Architecture, Chain Decision & Costs
+
+
+D.1 Chain determination
+
+
+Decision (from chain-comparison.md, Nov 2026 measured fees): Base (EVM L2) as primary action chain, Ethereum L1 as treasury/fee-ownership anchor, Solana as post-PMF expansion lane only.
+
+
+* Base: sub-cent contract calls (~$0.003–0.01), ~2 s soft-confirm, EVM tooling (OpenZeppelin splitters, EAS attestations), Coinbase Smart Wallet + USDC fiat rail — the only chain where a non-crypto user can attend and pay without onboarding pain. Contracts kept vanilla Solidity (no Base precompiles) so they redeploy to any OP-stack/Arbitrum in a day.
+* L1 anchor: protocol treasury/fee-split ownership lives on Ethereum (maximally credibly neutral, cheap to hold); Base fee-split contract sweeps upward periodically.
+* Solana later: cheapest at scale (~$16 per 110k batched actions) but custom-program audit surface; revisit only if Base fees 10x or volumes 100x.
+* Fee parameter: percent parameterized per category/geo/tags; adjustment mechanism TBD per OQ-1 (working assumption: L1-owned timelock, lowers-only without full governance vote).
+
+
+D.2 Abstraction stack (how users never touch crypto)
+
+
+Journey step
+	What the user sees
+	What happens underneath
+	Sign up / login
+	Email or social login, passkey prompt
+	Invisible smart wallet auto-provisioned (REQ-001); no seed phrase, no extension
+	Discover + RSVP
+	One tap, confirmation in <3 s
+	Intent signed by wallet, sponsored by paymaster; attendance batched on-chain later (REQ-002/003/023)
+	Paid ticket
+	Card checkout, QR ticket appears
+	Fiat onramp → USDC → escrow/settle on Base; fee-split routes 1% minimal (REQ-035)
+	Check in at venue
+	QR scan at the door
+	Offline-capable signed-payload validation, sequenced sync; duplicate scans rejected (REQ-036)
+	Advertise
+	Budget in USD, geo + keywords, reports
+	USDC escrow lock, deterministic bid clearing, oracle-settled payout minus 5% protocol cut (REQ-015–020)
+	Reputation
+	Score goes up/down, history visible
+	Batched EAS/Merkle attestations (~100/batch), never 1-tx-per-RSVP (REQ-023)
+	
+
+
+
+Principle: every on-chain write is either user-signed-and-sponsored (gasless) or backend-batched. No user ever holds native gas, signs a raw transaction, or sees an address.
+
+
+D.3 On-chain contracts (Base; vanilla Solidity, fork-portable)
+
+
+#
+	Contract
+	Purpose
+	Key functions / notes
+	C1
+	EventRegistry
+	Canonical event record: content hash, organizer, geo-hash, ticket terms
+	createEvent(contentHash, geohash, ticketPrice), cancelEvent, updateHash. Hashes only — metadata/media off-chain.
+	C2
+	AdEscrow / Bidding
+	Advertiser locks USDC budget; clearing releases on verified impression/attendance oracle
+	lockBudget, bid, settle (oracle-signed batch), refund. Pull-over-push withdrawals, nonReentrant, native USDC.
+	C3
+	FeeSplit Treasury
+	Parameterized cut of every ad fill + paid ticket to protocol treasury
+	OZ PaymentSplitter-style; percent per category/geo/tags (OQ-1 mechanism TBD); Base instance sweeps to L1 anchor.
+	C4
+	Reputation Attestations
+	Batched attendance / organizer-rep via EAS or Merkle-root commits
+	attestBatch (backend submits ~100/batch). Revocable schemas attended(eventId), hosted(eventId).
+	
+
+
+
+L1 anchor: TreasuryVault (Ethereum L1) — holds swept funds, hold-only, rare sweeps (cheap).
+Canonical signatures (D.3 is authoritative; §5 and Appendix G are behavior/data mirrors only): EventRegistry.createEvent(bytes32 contentHash, bytes32 geohash, uint256 ticketPrice) / cancelEvent(uint256 eventId) event EventCreated/Cancelled; EscrowVault.lock(uint256 campaignId, uint256 amount) / release(uint256 campaignId, address to, uint256 amount, bytes oracleSig) / refund(uint256 campaignId, uint256 amount); FeeSplit.split(uint256 fillId, uint256 amount, uint16 adFeeBps, uint16 ticketFeeBps, bytes32 scopeId) event Split; AttestationRegistry.submitBatch(bytes32 merkleRoot, uint256 count) event BatchSubmitted; MeetupTicket.mint(address to, uint256 eventId, uint256 tierId, bytes32 nonce) / validate(bytes qrPayload) / transfer capped at maxTransfers=1, face-value cap; L1 TreasuryVault.sweep(bytes32 sourceChain, uint256 amount) hold-only, rare sweeps. EscrowVault release rule (proposed): release() accepts only the current multisig oracle key, verifies batch merkle proof + amount <= per-batch cap, and reverts if called inside the 24 h dispute window or after key rotation; refund() is pull-only for unspent escrow with no oracle signature required. Owner: Steve. Due: pre-build.
+
+
+D.4 Off-chain services
+
+
+#
+	Service
+	Role
+	Suggested stack
+	S1
+	API
+	Auth, event CRUD, RSVP intake, bid intake, moderation enqueue
+	Hono/Next API on Fly/Render, Postgres
+	S2
+	Indexer
+	Watches Base events, builds queryable state for geo + reputation
+	Custom worker + Alchemy/QuickNode websockets; Postgres read model
+	S3
+	Geo-search
+	Radius/bbox/cell discovery, bid-by-geocell matching
+	Postgres PostGIS or Typesense/Meilisearch
+	S4
+	Media store
+	Photos/assets, content-hash pinned, referenced by C1
+	R2/S3 + IPFS pin; hash on-chain
+	S5
+	Chat
+	Per-event messaging, push
+	Self-hosted Matrix or Stream; fully off-chain
+	S6
+	Moderation pipeline
+	Classifiers, human queue, signed blocklist + transparency log
+	OpenAI Moderation/Perspective + PhotoDNA/Thorn Safer + review UI
+	S7
+	Paymaster / Batcher
+	Gasless UX + attestation/Merkle batch submission
+	Pimlico/Coinbase paymaster (ERC-4337); backend batcher cron
+	
+
+
+
+Component count: 11 (4 contracts + 7 off-chain), plus thin clients and the L1 anchor. Full mermaid diagram lives in ARCHITECTURE-v0.1.md (local workspace file).
+
+
+D.5 Data flows (happy path)
+
+
+1. Create event: organizer → App → API → moderation scan → media pin (hash) → paymaster sponsors createEvent(hash) on C1 → indexer confirms → geo index updated.
+2. RSVP (gasless): user signs intent (passkey/Smart Wallet) → API queues → batcher aggregates ~100 → attestBatch on C4 → indexer marks attendees → reputation accrues.
+3. Ad fill: advertiser locks USDC via C2 → geo-matched impressions logged off-chain → oracle-signed proof root → settle releases payout minus C3 fee-split → indexer updates campaign state.
+4. Fee sweep: C3 on Base accumulates → periodic sweep to L1 TreasuryVault (rare, cheap).
+
+
+D.6 Failure modes
+
+
+Failure
+	Impact
+	Mitigation
+	Base sequencer downtime / censorship
+	Soft-confirms stall; UX degrades
+	Fork-portable contracts; indexer shows pending state; pull-withdraw, no funds at risk
+	Paymaster/batcher outage
+	Gasless path dead; batches delayed
+	Fallback to user-pays direct tx; batcher stateless + replayable from API queue
+	Indexer lag / RPC outage
+	Stale reads
+	Multi-RPC; Postgres read model rebuildable from chain logs
+	Oracle (ad proof) compromise
+	Wrongful ad payouts
+	Multisig/timelock oracle key; dispute window before settle; per-batch caps Settlement-oracle parameters (proposed): operator is founding-entity backend signer submitting oracle-signed batch roots to EscrowVault.settle, keys held in 2-of-3 multisig with timelocked rotation; dispute window 24 h between proof-root publish and settle execution, any flagged fill excluded from the batch; per-batch payout cap $1,000 USDC and per-fill cap $100 USDC on mainnet beta, raised only via FeeSplit timelock path; oracle key rotation every 90 days or on compromise, with old key revoked in AttestationRegistry operator list. Owner: Steve. Due: pre-build.
+	Classifier FP/FN
+	Legit events hidden / spam published
+	Human queue for edge scores; community reports; signed reversible blocklist
+	USDC depeg / sweep bridge issue
+	Treasury value wobbles
+	Adjustable sweep cadence; L1 holds native USDC
+	Key compromise (owner/admin)
+	Malicious upgrades
+	Immutable contracts except OQ-1 timelock path; OZ AccessControl + multisig
+	
+
+
+
+D.7 Cost estimate (10k events / 100k RSVPs / 10k ad locks)
+
+
+Chain fees on Base (batched):
+
+
+Flow
+	Txns
+	Est. cost
+	10k event creates (contract-call rate)
+	10,000
+	~$80
+	100k RSVPs batched at ~100/batch
+	1,000
+	~$8
+	10k ad locks (contract-call rate)
+	10,000
+	~$80
+	Fee-split sweeps + misc (rare)
+	~10
+	~$1
+	Chain-fee total
+	~21k txns
+	~$169
+	
+
+
+
+Monthly off-chain infra at this scale:
+
+
+Service
+	Stack assumption
+	$/mo
+	API + workers (1–2 regions)
+	Fly/Render
+	$25–100
+	Postgres + PostGIS (managed)
+	Supabase/RDS small
+	$25–100
+	Indexer RPC
+	Alchemy/QuickNode growth tier
+	$50–200
+	Geo-search
+	Self-hosted Typesense/Meilisearch or PG
+	$0–50
+	Media (R2 + IPFS pinning)
+	100s of GB, hash-pinned
+	$10–50
+	Chat
+	Self-hosted Matrix or Stream starter
+	$0–100
+	Moderation (API calls + review UI)
+	OpenAI/Perspective + queue UI
+	$50–200
+	Paymaster gas floats
+	Pimlico/Coinbase + Base gas
+	$50–150
+	CDN / map tiles
+	OSM tiles + CDN
+	$20–50
+	Monthly infra total
+	
+
+	~$230–1,000
+	
+
+
+
+Takeaway: infra dominates chain fees by an order of magnitude — chain choice is about UX and distribution, not gas. Never 1-tx-per-RSVP (naive: ~120k txns ≈ ~$960 on Base; batching saves 5–10x).D.8 Bootstrap: paymaster funding & initial capital
+
+
+D.8 Bootstrap: paymaster funding & initial capital
+Operator: DECIDED 2026-12-01 hybrid — the founding entity bootstraps the paymaster (S7) through a third-party sponsor service (Pimlico/Coinbase, ERC-4337) up to a capped beta budget only; beyond the cap, gas is funded from campaign escrows / ticketed-event gas budgets. Users never pay gas in any model.
+
+
+Initial capital math (conservative, Nov 2026 fees):
+
+
+* Chain float for the first 10k events / 100k RSVPs / 10k ad locks: ~$169 (D.7) — budget $250 with headroom.
+* Off-chain infra runway: $230–1,000/mo (D.7b) — 6 months at low-mid ≈ $1,500–3,000.
+* Moderation seed (classifier API + initial review hours for closed beta): ~$300–600.
+* Total to launch + 6 months (excluding labor): ≈ $2,000–4,000. Staged: ~$500 starts the closed beta (1 city, ~1k events); the float scales with revenue afterward.
+
+
+Cap policy (abuse bounds the loss): per-wallet daily gas cap, per-IP rate limits, monthly sponsor ceiling with auto-pause + alert, reputation-gated gaslessness for high-frequency actions (risk 4 in §11). Worst case the float drains to the ceiling: reads continue, writes pause with an explicit retry — never silent loss, never open-ended liability.
+
+
+Recoup loop: every ad fill and ticket purchase routes the protocol cut to treasury (C3); treasury periodically tops up the paymaster float. Break-even on gas arrives at trivial volume — one $20 ad fill at 5% ($1) sponsors 500+ RSVPs.
+
+
+Decentralization trigger (see OQ-9) — DECIDED 2026-12-01 hybrid: entity-funded beta cap first, then escrow-funded gas (campaign escrow + ticketed-event gas budget) once spend exceeds the cap or at open launch, whichever comes first. Policy switch on the same contracts — no redeploy. Proposed default (proposed): beta paymaster cap 250 USD (monthly sponsor ceiling, auto-pause + alert). Basis: ~169 USD chain float for 10k events / 100k RSVPs / 10k ad locks (D.7/D.8) plus headroom; three-city beta starts inside this cap (~1k events of the 10k-event scale). At the cap writes pause with an explicit retry, reads continue; beyond the cap or at open launch, gas is funded from campaign escrows / ticketed-event gas budgets. Users never pay gas in any model.
+
+
+
+
+Appendix E: Event Media Pooling (post-MVP)
+
+
+Participants opt in once per event to pool their photos and videos — captured before (build-up), during (auto-attached by time + geo-fence), and after (recaps, aftermath) — into one shared pool every opted-in participant can browse, download, and freely share.
+
+
+E.1 Capture lifecycle
+
+
+Stage
+	Window
+	Attach rule
+	Example
+	Pre-event
+	From publish to start −24 h (assumption)
+	Manual event tag required
+	Venue setup, travel, anticipation clips
+	During
+	Start −30 min to end +60 min AND inside geo-fence
+	Auto-attached, no tagging
+	Crowd shots, performances, sessions
+	Post-event
+	End to end +7 days (assumption)
+	Manual event tag required
+	Recaps, aftermath, payout celebrations
+	
+
+
+
+E.2 Requirements (canonical text in §4 — context only) (canonical text in §4 — context only) (canonical text in §4 — context only)
+
+
+
+
+Normative requirements REQ-060–065 now live in §4 (Scope & Requirements) as the single canonical sequence. Capture lifecycle, storage, rollout, and open questions stay in this appendix.
+E.3 Where the bytes live (and YouTube's role)
+
+
+System of record stays in our stack (S4 extended + new S8 Media ingest & transcode): R2/S3 + CDN for photos, Cloudflare Stream/Mux-style transcode for video, IPFS pin for content-hash anchoring. YouTube/Vimeo/TikTok are syndication endpoints, not storage — rationale: platform ToS and API quotas change unilaterally, players carry their ads and branding, there is no geo-fenced access control for participant-only pools, and an account-level ban would take the whole library down. Optional Vimeo Pro or Stream white-label only if operator-player UX demands it (assumption, costed per OQ-11).
+
+
+Order-of-magnitude cost control (assumptions): ~5 GB per 100-attendee event at capped resolutions; retention windows (full quality 90 days, thumbnails after) bound storage to ~$0.10–0.30/event/month; bandwidth dominates on viral events and is capped per event with organizer top-up (assumption).
+
+
+E.4 Rollout
+
+
+Phase 4 — Media pooling, post-MVP behind a media_v1 flag: read-only pool first (manual uploads), then auto-attach + background uploader, then syndication. Entry criterion: moderation pipeline (S6) proven at event-listing scale first — media multiplies classifier load.
+
+
+E.5 Open questions
+
+
+* OQ-10 (Owner: Steve, due: pre-build of media phase): Rights model — does event-level consent cover faces of non-opted attendees caught in backgrounds? Jurisdiction variance (EU portrait rights vs US event norms); working assumption: visible-face takedown/blur on request. Proposed default (OQ-10): event consent does not cover non-opted background faces; any visible-face takedown/blur request honored within 72 h, EU portrait-rights rule applied globally as baseline. Owner: Steve. Due: pre-build of media phase. (proposed) 
+* OQ-11 (Owner: Steve, due: pre-build of media phase): Retention windows + per-event storage budget and who pays overages (organizer top-up vs protocol subsidy vs advertiser-sponsored storage). Proposed default (OQ-11): per-event budget ~5 GB at capped resolutions, full quality 90 days then thumbnails only; overages paid by organizer top-up, no protocol subsidy; payer recorded per E.3. Owner: Steve. Due: pre-build of media phase. (proposed) 
+
+
+Appendix F: Tech Stack ADRs (advisory — DECIDED 2026-12-01: D.4 stays flexible, DeepSeek builder chooses stack at build; ADRs below are recommendations, not constraints)
+
+
+Status convention: Advisory = recommendation the builder may accept or replace at build with a one-line ADR note. Accepted = low-stakes reversible default, changeable anytime without re-spec. DECIDED 2026-12-01: nothing in this appendix constrains the build; D.4 flexibility governs.
+
+
+ADR-001 Frontend: Next.js App Router + TypeScript on Vercel (Proposed)
+
+
+Context: responsive-web MVP, SEO-indexed discovery pages (REQ-047), fastest agent-worker velocity. Decision: Next.js App Router, TypeScript strict, Tailwind + shadcn/ui component base (see shadcn skill), deployed on Vercel with preview-per-PR. Consequences: Vercel + React coupling for hosting; exit path is standard Node/Docker (no proprietary runtime APIs in app code — no Vercel Cron/Blob as load-bearing deps).
+
+
+ADR-002 Backend shape: modular monolith first (Proposed)
+
+
+Context: D.4 specifies a separate API service, which doubles the deploy/contract surface for Phase 0–1 agent teams. Decision: single Next.js repo — API routes + Server Actions for S1, background jobs via Vercel/trigger-style cron calling the same handlers the batcher/indexer use; extract a standalone Hono/Fastify service on Fly/Render at open launch (Phase 3) behind the same OpenAPI surface. Consequences: monolith discipline required (module boundaries per service S1–S7 from day one); extraction is a move, not a rewrite.
+
+
+ADR-003 Data: Supabase managed Postgres + PostGIS (Proposed)
+
+
+Context: geo-sharded read index (S3), relational event/group/ticket/campaign data, auth sessions. Decision: Supabase (managed Postgres with PostGIS + Auth + Realtime) for MVP. Consequences: light vendor coupling (standard Postgres + SQL migrations, exit path documented); RLS off for server-side access (service role), PostGIS geography columns for radius queries; Redis-style caching only if p99 demands it (see §7).
+
+
+ADR-004 Wallets: Coinbase Smart Wallet primary (Proposed)
+
+
+Context: REQ-001 invisible wallets; Base-first chain. Decision: Coinbase Smart Wallet (passkeys, no seed phrase, free) as the default provisioned wallet. Challenger recorded: Turnkey (multi-chain incl. future Solana, exportable, paid) — switch trigger pre-defined: if Solana expansion activates or per-wallet costs appear, re-evaluate at Phase 3 with a two-week spike. Consequences: Coinbase coupling for wallet UX only; keys/passkeys remain user-held and exportable; on-chain assets stay standard ERC-20/721-pattern (no Smart-Wallet-locked funds design).
+
+
+ADR-005 Paymaster: Pimlico primary (Proposed)
+
+
+Context: gasless UX (REQ-001/003/035), S7. Decision: Pimlico ERC-4337 paymaster + bundler on Base, sponsor policy owned by the founding entity (see D.8). Challenger recorded: Coinbase paymaster (tighter Smart Wallet pairing). Consequences: neutral infra, portable across EVM chains; sponsor caps + kill-switch per D.8.
+
+
+Accepted defaults (reversible anytime)
+
+
+TypeScript end-to-end; viem + wagmi for chain reads; Solidity + Foundry + OpenZeppelin for contracts (see foundry-solidity, solidity-dev, smart-contract-auditor skills); MapLibre + OSM tiles (maps); OpenAI Moderation + PhotoDNA/Thorn Safer (classifiers); Stream starter for chat (P1, re-evaluated before scale); Vitest + Playwright for test pyramid (see playwright skill on approval); ESLint + Prettier + CI quality gate (forge fmt/test + tsc + lint, all green to merge).
+
+
+Appendix — ICP and SUI chain consideration (added 2026-11-18)
+
+
+Status: evaluated, decision unchanged. MVP stays Base (action chain) + Ethereum L1 (treasury anchor), Solana post-PMF expansion lane. SUI joins Solana as a named post-PMF expansion candidate. ICP rejected for MVP with reasons recorded below.
+
+
+1. SUI (L1, object-parallel execution, Move)
+* Performance (Chainspect Nov 2026 snapshot, 1H window): ~184 tx/s observed, ~1,204 max (100 blocks), 120,000 theoretical; ~67 ms block time; finality framed instant/single-round-trip for owned objects.
+* Fees: ~$0.0026 average transaction fee (1D snapshot) — same sub-cent tier as Base/Solana simple transfers; batched design keeps MeetupKiller-scale costs trivially low on any of these chains, so fee is not the differentiator.
+* Gasless/onboarding: sponsored transactions (sponsor funds gas, user holds no SUI) + zkLogin (Google/Apple OAuth derives a Sui address, no seed phrase) + Enoki managed salt/proofs/sponsorship = invisible-crypto UX equivalent to Base paymaster path. Ticketing PoC precedent exists: NFT tickets with Purchased → Attended → Collectible lifecycle, server-signed mint permits with nonce registry, loyalty points, Enoki-sponsored gas.
+* Contracts: Move object model fits tickets/escrow naturally, but auditor/template pool is smaller than Solidity (no OpenZeppelin-splitter / 0xSplits / EAS equivalents off the shelf); custom escrow + fee-split + attestation-registry work required.
+* Money rails: USDC exists on SUI but without the Coinbase Smart Wallet + native onramp + paymaster distribution edge Base gives for normie RSVP/pay flows.
+* Verdict: strongest post-PMF expansion candidate next to Solana for high-frequency/low-value flows (attestations, micro-tickets) via bridge lane, not a Day-1 rewrite. Revisit trigger: Base fees bite at scale or non-EVM object-model tickets prove cheaper to operate.
+
+
+2. Internet Computer / ICP (L1 of subnets, canister smart contracts)
+* Performance (Chainspect Nov 2026 snapshot, 1H window): ~5,291 tx/s observed, ~25,621 max (100 blocks), ~209,708 theoretical; ~480 ms blocks; finalized blocks need no further confirmations (chain-key crypto).
+* Fees: ~$0.000017 average (1D snapshot) — cheapest nominal. Reverse-gas model: users hold no tokens and pay nothing; the canister owner pre-funds compute/storage/bandwidth in cycles (1T cycles minted from ~1 XDR worth of ICP, stable-priced, one-way burn). Update calls (state-changing, consensus) typically 1–2 s; query calls fast single-node reads.
+* Capability: canisters (Wasm: Motoko/Rust) hold GBs of state, serve web pages over HTTP, schedule timers, make HTTPS outcalls, and chain-key-sign transactions on other chains — only chain evaluated that could host the frontend/assets fully on-chain. ckUSDC (ICRC-1/2 ledger + minter) moves USDC value in seconds with negligible fees, but it is a wrapped 1:1 claim, not native USDC — weaker trust story than Base-native USDC escrow for advertiser funds.
+* Fit gaps for this PRD: non-EVM (audited escrow/split/attestation stack must be rebuilt; EAS-equivalent has to be custom); wallet/onramp story is Internet Identity / NFID-based, no Coinbase-scale fiat rail; programming/operator model (cycles management, freezing thresholds, subnet replication pricing) is unfamiliar to the EVM auditor/hiring pool.
+* Verdict: rejected for MVP. Revisit only if a hard requirement for frontend-fully-on-chain or canister-hosted media appears; even then, keep money/escrow on the Base/L1 stack and use ICP at most as a hosting lane.
+
+
+3. Resulting chain posture
+* MVP: Base actions, L1 treasury anchor (unchanged). PRD §Chains line becomes: Base (action) · Ethereum L1 (treasury anchor) · post-PMF expansion lanes: Solana, SUI.
+* ICP: documented rejection, revisit gated on an on-chain-hosting requirement.
+Appendix G: Data Model v0.1 (Decided 2026-11-19, owner)
+
+
+Decisions: tickets as ERC-721 with onchain transfer rules; groups offchain-first with onchain anchor at open launch; users keyed by internal UUID with linked wallets; geo as PostGIS geography + geohash tier columns (REQ-019).
+
+
+G.1 Offchain entities (Postgres + PostGIS)
+
+
+users(id UUID PK, display_name, status, created_at). wallets(id UUID PK, user_id FK, address UNIQUE, wallet_type smartwallet|passkey|external, is_primary, linked_at). passkey_credentials(id, user_id FK, credential_id UNIQUE, provider). One user → many wallets; exactly one primary.
+groups(id UUID PK, name, description, visibility open|closed|secret, owner_user_id FK, onchain_anchor NULLABLE tx/schema ref, created_at). memberships(user_id FK, group_id FK, role admin|member, status, joined_at; UNIQUE(user,group)).
+events(id UUID PK, organizer_user_id FK, group_id NULLABLE FK, title, description, category, tags TEXT[], starts_at, ends_at, timezone, geo GEOGRAPHY(Point), geohash_5/6/7 TEXT (tier columns), visibility, status draft|published|cancelled, ticketed BOOL, provenance (source_id FK, source_event_id, dedupe_key), created_at). Indexes: (geo, starts_at, status), (dedupe_key), (group_id, starts_at).
+ticket_tiers(id UUID PK, event_id FK, name, price_usdc, supply INT, transfer_policy one|none|open, sale_start, sale_end). tickets(id UUID PK, tier_id FK, owner_wallet TEXT, token_id UNIQUE, status minted|transferred|used|refunded, qr_payload, minted_tx).
+campaigns(id UUID PK, advertiser_user_id FK, name, budget_usdc, spent_usdc, targeting JSONB {geo, categories, tags}, status, created_at). ad_events(id UUID PK, campaign_id FK, event_id NULLABLE FK, type impression|click, geo GEOGRAPHY, device_hash, created_at; index (campaign_id, created_at)). settlement_payouts(id, campaign_id FK, amount_usdc, payout_tx, created_at).
+attestations(id UUID PK, eas_uid UNIQUE, schema attendance|organizer_rep, subject_user_id NULLABLE FK, subject_event_id NULLABLE FK, revocable BOOL, created_at).
+reports(id UUID PK, reporter_user_id FK, target_type event|ad|user, target_id, reason, classifier_scores JSONB, status queued|hidden|reinstated, reviewer NULLABLE, decided_at NULLABLE).
+notification_prefs(user_id PK FK, channels JSONB, quiet_hours, radius_km).
+sources(id UUID PK, platform, connector_type api|scrape|forward, status, politeness_cfg JSONB, last_run). raw_items(id UUID PK, source_id FK, source_key UNIQUE, payload JSONB, normalized_event_id NULLABLE FK, confidence, status).
+sponsor_policy(id UUID PK, scope global|event, scope_id NULLABLE, paymaster_address, daily_cap_usdc, per_user_cap_usdc, kill_switch BOOL). fee_config(id, scope, scope_id, ad_fee_bps DEFAULT 500, ticket_fee_bps DEFAULT 100).
+media_assets(id UUID PK, owner_event_id NULLABLE FK, owner_user_id NULLABLE FK, kind image|video, storage_uri, cdn_url NULLABLE, status, takedown_at NULLABLE) — E-phase detail.
+auth_sessions(id UUID PK, user_id FK, wallet_address TEXT, token_hash UNIQUE, created_at, expires_at, revoked BOOL). idempotency_keys(key TEXT UNIQUE, user_id NULLABLE FK, wallet_address NULLABLE TEXT, endpoint TEXT, status pending|completed|failed, created_at, expires_at 24h window; UNIQUE(key)). webhook_deliveries(id UUID PK, event_type event.published|rsvp.created|checkin.verified|ad.fill|blocklist.appended, payload JSONB, target_url TEXT, status queued|delivered|failed, attempts INT, next_retry NULLABLE).
+
+
+G.2 Onchain structs (Base; canonical function/event signatures in D.3)
+
+
+MeetupTicket (ERC-721): tokenId, eventId, tierId, transferCount, maxTransfers (default 1), fee hook → FeeSplit on mint/transfer/sale. EscrowVault: per-campaign deposit, release on verified-delivery oracle signature, refund path. FeeSplit: ad_fee_bps/ticket_fee_bps per scope, withdraw to treasury. EAS schemas: Attendance(eventId, user, timestamp); OrganizerRep(organizer, score, epoch); all revocable by protocol attester.
+
+
+G.3 Glossary (agent context)
+
+
+geohash: string grid cell encoding lat/lng; longer = finer. PostGIS geography: true-spherical geo type for radius queries. Paymaster/bundler (ERC-4337): sponsor contract + tx batcher enabling gasless UX. EAS: Ethereum Attestation Service, onchain signed claims. Escrow: locked funds released on condition. Basis points (bps): 1/100 of a percent (500 = 5%). RLS: row-level security (off server-side). PITR: point-in-time recovery. Passkey/WebAuthn: device-held phishing-resistant credential. Sequencer: L2 block producer (centralization risk, B.5). Forwards lane: user-forwarded content ingestion (REQ-058). Classifier: automated moderation scorer, never sole decider (REQ-026). ckUSDC/NNS/Internet Identity: ICP-side concepts, reference only (see ADR-006).
+
+
+Ownership & responsibility map (Accepted)
+
+
+Every component has exactly one operator and one payer. Rule: users never pay infrastructure — founding entity funds everything pre-revenue from the sponsor budget (D.8); post-launch, infra is a line item in that same sponsor policy, capped and kill-switchable. No component may silently add a user-pays cost without an ADR.
+
+
+Component
+	Runs on
+	Operated by
+	Paid by (indicative Phase-0)
+	Web app + API (Next.js)
+	Vercel
+	Founding entity
+	Founding entity (~$20/seat/mo)
+	Worker service (indexer, batcher, push, cron)
+	Fly/Render
+	Founding entity
+	Founding entity (~$10–30/mo)
+	Postgres + PostGIS + Auth
+	Supabase
+	Founding entity
+	Founding entity ($0–25/mo)
+	Escrow / fee-split / ticket contracts
+	Base L2 (nobody hosts a chain)
+	Code is law + upgrade multisig held by founding entity
+	Deploy + sponsor: founding entity; users pay $0 (paymaster)
+	Reputation attestations
+	EAS on Base
+	Same as contracts
+	Same as contracts
+	Wallets (passkeys)
+	User device + Smart Wallet infra
+	User holds keys; infra by Coinbase
+	Free tier; user pays $0
+	Paymaster + bundler
+	Pimlico
+	Policy by founding entity, infra by Pimlico
+	Founding entity (volume-based)
+	Media storage (images/video)
+	R2/S3-compatible (deferred detail to E-phase, OQ-11)
+	Founding entity
+	Founding entity (per-GB; budget capped per OQ-11)
+	Map tiles
+	OSM tiles + MapLibre GL
+	Third-party tile CDN
+	Free tier → paid at scale (founding entity)
+	Push / email / SMS
+	FCM + APNs + Twilio/SES via worker
+	Providers operate; founding entity integrates
+	Founding entity (per-message)
+	Classifiers (moderation)
+	OpenAI + PhotoDNA/Thorn APIs
+	Providers
+	Founding entity (per-call)
+	Chat (P1)
+	Stream
+	Stream operates; founding entity integrates
+	Founding entity (per-MAU)
+	Fiat on/offramp
+	Coinbase / Stripe
+	Providers
+	Per-transaction fees (passed through, disclosed)
+	DNS / edge security
+	Cloudflare (proposed)
+	Founding entity
+	Founding entity (free–$20/mo)
+	Source platforms (Meetup, Luma, etc.)
+	Third parties
+	Themselves
+	Themselves
+	
+
+Table continued — first column repeated for readability.
+Component
+	Key requirements
+	Web app + API (Next.js)
+	Custom domain, preview-per-PR, edge caching for SEO pages
+	Worker service (indexer, batcher, push, cron)
+	Persistent runtime (no serverless timeouts), job queue, cron
+	Postgres + PostGIS + Auth
+	PITR backups, pooling, geography columns; RLS off server-side
+	Escrow / fee-split / ticket contracts
+	Audit before mainnet, sponsor caps + kill-switch (D.8), monitored addresses
+	Reputation attestations
+	Schema versioning, revocation path
+	Wallets (passkeys)
+	Export/recovery path; no seed-phrase custody anywhere in our code
+	Paymaster + bundler
+	Per-user caps, kill-switch, CI-tested policy (D.8)
+	Media storage (images/video)
+	Retention windows, takedown path (OQ-10), CDN in front
+	Map tiles
+	Attribution, tile-cache budget
+	Push / email / SMS
+	Opt-in only, provider failover, cost alerts
+	Classifiers (moderation)
+	PII minimization pre-send, latency budget in S2
+	Chat (P1)
+	Re-evaluate before scale; export path for messages
+	Fiat on/offramp
+	Webhook reconciliation, payout ledger
+	DNS / edge security
+	WAF, rate-limit at edge, custom-domain TLS
+	Source platforms (Meetup, Luma, etc.)
+	API keys, ToS compliance, crawler politeness (REQ-051/052)
+	Ownership diagram:
+  
+
+
+
+Diagram: ownership-c4.svg / .png alongside this file (C4 container, grouped by operator). Rendered copies live in the project folder; the table above is the normative record — if they disagree, the table wins.
+
+
+Cost decentralization (Proposed — owner sign-off pending)
+
+
+Principle: the founding entity funds only shared protocol core (chain deploys, base infra, bootstrapping). Every marginal cost attaches to its beneficiary. Target end-state: founding-entity spend trends toward zero as volume grows; sponsors, organizers, and (never for gas) users' counterparties carry usage costs.
+
+
+1. Gas: sponsor/organizer-funded via escrow (Proposed). Each campaign escrow and each ticketed event embeds a gas budget that funds its own paymaster policy; the protocol paymaster is bootstrapping-only with a sunset at open launch (replaces the open-ended D.8 sponsor role). Users never pay gas in any model.
+2. Media storage: organizer-funded per-event budgets (Proposed, decides OQ-11). Each event carries a storage budget; uploads stop (or organizer tops up) when exhausted. Uploader-pays via content-addressed storage stays a documented alternative if organizer friction proves high.
+3. Indexing/workers: protocol-run through Phase 2, permissionless runners from Phase 3 (Proposed). Worker code is open-source from day one; at Phase 3 anyone can run indexers/batcher shards and earn a share of the fee split, with anti-gaming (stake + sampling challenges) specified in the Phase-3 plan.
+4. Messaging: organizer BYO keys (Proposed). Organizers attach their own Twilio/FCM/APNs credentials per group/event; protocol covers system notifications only, with per-message cost alerts.
+5. Moderation: classifier costs stay protocol (they protect the whole network); human review decentralizes to staked community jurors post-MVP (see B.5 risk 1).
+6. Untouchables (stay protocol/fiat by nature): DNS/edge, map tiles at scale, fiat rail fees (passed through and disclosed), audit costs.
+
+
+Effect on the ownership table above: "Paid by" for paymaster, media storage, push/email/SMS, and (from Phase 3) worker compute migrates from founding entity to sponsor/organizer per this section. The table will be revised to match on sign-off.

@@ -1,0 +1,2469 @@
+openapi: 3.1.0
+info:
+  title: Meetup Killer API
+  version: 1.0.0
+  description: |
+    Flagship REST API for Meetup Killer (PRD v2.1, section 6 API contracts,
+    decisions D-01..D-13; canonical contract signatures D.3; data model
+    Appendix G). Base URL: {BASE_URL}/v1. JSON only. Money is integer USDC
+    base units (6dp). Time is RFC3339 UTC with milliseconds. Geo is WGS84
+    lat/lng at 6dp. Auth is a 30-day sliding bearer session; the wallet is
+    bound server-side and never exposed to UX. Crypto is abstracted away:
+    no seed phrases, no gas, no addresses in user-facing flows.
+  license:
+    name: Proprietary
+servers:
+  - url: https://api.meetupkiller.example/v1
+    description: Flagship API (versioned under /v1 per D-13)
+tags:
+  - name: Auth
+    description: Session and guest SMS verification (REQ-001, REQ-040)
+  - name: Groups
+    description: Group CRUD and membership (REQ-009, REQ-014)
+  - name: Events
+    description: Event CRUD, geo search, RSVP, check-in (REQ-002 through REQ-005, REQ-009 through REQ-011)
+  - name: Tickets
+    description: Ticket mint, validation, transfer, refund (REQ-034 through REQ-038, REQ-069 through REQ-071)
+  - name: Ads
+    description: Campaigns, escrow funding, reports (REQ-015 through REQ-022)
+  - name: Moderation
+    description: Reports, review queue, actions, appeals (REQ-007, REQ-025, REQ-066 through REQ-068)
+  - name: Transparency
+    description: Public signed blocklist and transparency log reads (REQ-025)
+  - name: Webhooks
+    description: Outbound event delivery and endpoint management (section 6)
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque-session-token
+      description: 30-day sliding bearer session from POST /auth/session. Wallet is bound server-side.
+  parameters:
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
+      description: Opaque cursor from a previous page response.
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+      description: Page size. Default 20, max 100 (D-05).
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+      description: Client-generated UUID v4. Server keeps keys 24h and replays byte-identical responses (D-02).
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Machine-readable error code.
+          enum: [invalid_code, rate_limited, wallet_failed, unauthorized, invalid_geo, classifier_reject, invalid_cursor, event_full, idempotency_conflict, not_found, invalid_ticket, sold_out, insufficient_funds, creative_rejected, invalid_signature, delivery_failed, endpoint_disabled, already_paused, insufficient_escrow, invalid_key, invalid_limit, invalid_time, deprecated_version, impression_not_viewable, click_invalid, duplicate_scan, refund_not_allowed, transfer_not_allowed, report_invalid, appeal_invalid, validation_error, conflict]
+        message:
+          type: string
+          description: Human-readable message (debugging aid; clients branch on code).
+      example:
+        code: event_full
+        message: Event is at capacity; RSVP placed on waitlist.
+    Timestamp:
+      type: string
+      format: date-time
+      description: RFC3339 UTC with milliseconds, e.g. 2026-12-02T10:00:00.000Z (D-09).
+      example: 2026-12-02T10:00:00.000Z
+    UsdcAmount:
+      type: integer
+      format: int64
+      minimum: 0
+      description: Integer USDC base units (6dp). 1000000 equals 1.00 USDC. Never decimals, never floats (D-08).
+      example: 20000000
+    GeoPoint:
+      type: object
+      required: [lat, lng]
+      properties:
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+          description: WGS84 latitude, 6dp.
+          example: 28.416197
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+          description: WGS84 longitude, 6dp.
+          example: -16.544901
+        radius_m:
+          type: integer
+          minimum: 0
+          description: Radius in meters for geo targeting/search.
+          example: 5000
+    CategorySlug:
+      type: string
+      enum: [hiking-outdoors, beach-sea, cycling-running, team-sports, fitness-wellness, live-music, fiestas-carnaval, culture-arts, food-wine, nightlife, classes-workshops, language-exchange, tech-startups, business-networking, family-kids, community-volunteering, stargazing-astronomy, dance, games-social, spirituality]
+      description: One of the 20 canonical category slugs (REQ-002). Exactly one per group/event.
+    Session:
+      type: object
+      required: [sessionToken, walletAddress, expiresAt]
+      properties:
+        sessionToken:
+          type: string
+          description: Opaque bearer token, 30-day sliding expiration with rotation on refresh.
+        walletAddress:
+          type: string
+          description: Server-side bound smart-wallet address (informational; never user-managed).
+          example: 0x9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b
+        expiresAt:
+          $ref: '#/components/schemas/Timestamp'
+    UserSummary:
+      type: object
+      required: [id, displayName]
+      properties:
+        id:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+        reputationScore:
+          type: integer
+          description: Visible reputation score (REQ-006). Proposed OQ-5 default.
+          example: 42
+    Group:
+      type: object
+      required: [id, name, category, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+        category:
+          $ref: '#/components/schemas/CategorySlug'
+        tags:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+            maxLength: 30
+          description: Free-form tags, lowercase hyphen-separated, max 30 chars each (REQ-009).
+        homeGeo:
+          $ref: '#/components/schemas/GeoPoint'
+        visibility:
+          type: string
+          enum: [open, closed, secret]
+          default: open
+        status:
+          type: string
+          enum: [active, pending_review, hidden, removed]
+        ownerUserId:
+          type: string
+          format: uuid
+        createdAt:
+          $ref: '#/components/schemas/Timestamp'
+    GroupCreate:
+      type: object
+      required: [name, category]
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+        category:
+          $ref: '#/components/schemas/CategorySlug'
+        tags:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+        homeGeo:
+          $ref: '#/components/schemas/GeoPoint'
+        visibility:
+          type: string
+          enum: [open, closed, secret]
+          default: open
+    GroupUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+        category:
+          $ref: '#/components/schemas/CategorySlug'
+        tags:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+        homeGeo:
+          $ref: '#/components/schemas/GeoPoint'
+        visibility:
+          type: string
+          enum: [open, closed, secret]
+    Membership:
+      type: object
+      required: [userId, groupId, role, status]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        groupId:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum: [admin, co_organizer, member]
+          description: Co-organizers have scoped roles (publish, check-in, no delete-group) per REQ-014.
+        status:
+          type: string
+          enum: [active, invited, removed]
+        joinedAt:
+          $ref: '#/components/schemas/Timestamp'
+    EventStatus:
+      type: string
+      enum: [draft, published, pending_review, hidden, cancelled]
+    Event:
+      type: object
+      required: [id, title, category, startsAt, endsAt, geo, status, attendeeCount, capacity]
+      properties:
+        id:
+          type: string
+          format: uuid
+        groupId:
+          type: string
+          format: uuid
+          nullable: true
+        title:
+          type: string
+          maxLength: 140
+        description:
+          type: string
+        category:
+          $ref: '#/components/schemas/CategorySlug'
+        tags:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+        geo:
+          $ref: '#/components/schemas/GeoPoint'
+          description: Exact location post-RSVP; public pins are fuzzy to about 100m until RSVP (OQ-5 default).
+        address:
+          type: string
+          description: Exact address revealed only to RSVP'd attendees.
+        startsAt:
+          $ref: '#/components/schemas/Timestamp'
+        endsAt:
+          $ref: '#/components/schemas/Timestamp'
+        timezone:
+          type: string
+          example: Atlantic/Canary
+        capacity:
+          type: integer
+          minimum: 1
+        attendeeCount:
+          type: integer
+          minimum: 0
+        ticketed:
+          type: boolean
+          default: false
+        status:
+          $ref: '#/components/schemas/EventStatus'
+        classificationScore:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Pre-publish classifier score (REQ-011), retained 1 year.
+        adLabel:
+          type: boolean
+          description: True when the event surface carries a sponsored slot (REQ-003).
+        provenance:
+          type: object
+          description: Aggregation provenance for non-native listings (REQ-027 through REQ-029).
+          properties:
+            sourceName:
+              type: string
+            sourceUrl:
+              type: string
+              format: uri
+            native:
+              type: boolean
+        createdAt:
+          $ref: '#/components/schemas/Timestamp'
+    EventCreate:
+      type: object
+      required: [title, lat, lng, startsAt]
+      properties:
+        title:
+          type: string
+          maxLength: 140
+        description:
+          type: string
+        groupId:
+          type: string
+          format: uuid
+        category:
+          $ref: '#/components/schemas/CategorySlug'
+        tags:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+        address:
+          type: string
+        startsAt:
+          $ref: '#/components/schemas/Timestamp'
+        endsAt:
+          $ref: '#/components/schemas/Timestamp'
+        timezone:
+          type: string
+          example: Atlantic/Canary
+        capacity:
+          type: integer
+          minimum: 1
+        ticketTiers:
+          type: array
+          items:
+            $ref: '#/components/schemas/TicketTierCreate'
+    EventUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        title:
+          type: string
+          maxLength: 140
+        description:
+          type: string
+        category:
+          $ref: '#/components/schemas/CategorySlug'
+        tags:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+        lat:
+          type: number
+        lng:
+          type: number
+        address:
+          type: string
+        startsAt:
+          $ref: '#/components/schemas/Timestamp'
+        endsAt:
+          $ref: '#/components/schemas/Timestamp'
+        capacity:
+          type: integer
+          minimum: 1
+    EventPage:
+      type: object
+      required: [data, has_more]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+        next_cursor:
+          type: string
+          nullable: true
+        has_more:
+          type: boolean
+    Rsvp:
+      type: object
+      required: [rsvpId, eventId, status, attendeeCount]
+      properties:
+        rsvpId:
+          type: string
+          format: uuid
+        eventId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [yes, no, waitlisted]
+        attendeeCount:
+          type: integer
+        ticketId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Minted ticket for this RSVP (REQ-034).
+        guest:
+          type: boolean
+          description: True when created via the zero-friction guest SMS path (REQ-040).
+    TicketTierCreate:
+      type: object
+      required: [name, priceUsdc, supply]
+      properties:
+        name:
+          type: string
+          example: early-bird
+        priceUsdc:
+          $ref: '#/components/schemas/UsdcAmount'
+        supply:
+          type: integer
+          minimum: 1
+        transferPolicy:
+          type: string
+          enum: [one, none, open]
+          default: one
+          description: Transfer rules; capped at face value (REQ-038).
+        saleStart:
+          $ref: '#/components/schemas/Timestamp'
+        saleEnd:
+          $ref: '#/components/schemas/Timestamp'
+        refundRule:
+          type: string
+          description: Organizer-set refund rule shown pre-purchase, immutable after first sale (REQ-070).
+          example: full_until_48h_half_until_24h
+    TicketTier:
+      allOf:
+        - $ref: '#/components/schemas/TicketTierCreate'
+        - type: object
+          required: [id, eventId, sold]
+          properties:
+            id:
+              type: string
+              format: uuid
+            eventId:
+              type: string
+              format: uuid
+            sold:
+              type: integer
+              minimum: 0
+    Ticket:
+      type: object
+      required: [ticketId, eventId, status, qrPayload]
+      properties:
+        ticketId:
+          type: string
+          format: uuid
+        eventId:
+          type: string
+          format: uuid
+        tierId:
+          type: string
+          format: uuid
+          nullable: true
+        tokenId:
+          type: string
+          description: On-chain ERC-721 token id (MeetupTicket, D.3).
+        status:
+          type: string
+          enum: [minted, transferred, used, refunded]
+        qrPayload:
+          type: string
+          description: Unique signed QR payload, event-scoped single-use nonce (REQ-034).
+        ownerWallet:
+          type: string
+          description: Owning wallet (server-side; informational only).
+    TicketPage:
+      type: object
+      required: [data, has_more]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ticket'
+        next_cursor:
+          type: string
+          nullable: true
+        has_more:
+          type: boolean
+    CampaignStatus:
+      type: string
+      enum: [draft, pending_approval, active, paused, exhausted, withdrawn]
+    Campaign:
+      type: object
+      required: [campaignId, name, status, budgetUsdc, spentUsdc, escrowBalance]
+      properties:
+        campaignId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        landingUrl:
+          type: string
+          format: uri
+        creative:
+          type: string
+          description: Flat static banner reference (image plus optional text plus click URL); no animation (REQ-015).
+        keywords:
+          type: array
+          items:
+            type: string
+          description: Normalized exact-match keywords (lowercase, accent-folded) per REQ-015.
+        geo:
+          $ref: '#/components/schemas/GeoPoint'
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/CategorySlug'
+        maxBidUsdc:
+          $ref: '#/components/schemas/UsdcAmount'
+        budgetUsdc:
+          $ref: '#/components/schemas/UsdcAmount'
+        spentUsdc:
+          $ref: '#/components/schemas/UsdcAmount'
+        escrowBalance:
+          $ref: '#/components/schemas/UsdcAmount'
+        escrowAddress:
+          type: string
+          description: On-chain ad-escrow contract address (EscrowVault, D.3).
+        status:
+          $ref: '#/components/schemas/CampaignStatus'
+        createdAt:
+          $ref: '#/components/schemas/Timestamp'
+    CampaignReport:
+      type: object
+      required: [campaignId, impressions, clicks, verifiedAttendancesAttributed, spendUsdc, remainingUsdc]
+      properties:
+        campaignId:
+          type: string
+          format: uuid
+        impressions:
+          type: integer
+          description: Billable viewable impressions only (REQ-017).
+        clicks:
+          type: integer
+          description: Countable distinct-tap clicks, 30-min per-user dedupe (REQ-020).
+        verifiedAttendancesAttributed:
+          type: integer
+          description: Last-touch attributed verified check-ins, aggregate only (REQ-020).
+        spendUsdc:
+          $ref: '#/components/schemas/UsdcAmount'
+        remainingUsdc:
+          $ref: '#/components/schemas/UsdcAmount'
+        fillsPerDay:
+          type: number
+        avgWinningBidUsdc:
+          $ref: '#/components/schemas/UsdcAmount'
+        escrowFillRate:
+          type: number
+        attributionRate:
+          type: number
+          description: Attributed attendances divided by billable impressions.
+    Report:
+      type: object
+      required: [reportId, ackSla]
+      properties:
+        reportId:
+          type: string
+          format: uuid
+        ackSla:
+          type: string
+          description: Acknowledgment SLA, e.g. acknowledgment within 60s (REQ-007).
+          example: ack_within_60s
+    ModerationItemStatus:
+      type: string
+      enum: [queued, approved, rejected, hidden, blocklisted, escalated]
+    ModerationItem:
+      type: object
+      required: [itemId, queue, status, createdAt]
+      properties:
+        itemId:
+          type: string
+          format: uuid
+        queue:
+          type: string
+          enum: [pre_publish, community_reports, legal_takedown, appeals]
+          description: The four triage queues (REQ-066).
+        targetType:
+          type: string
+          enum: [event, ad, user, media]
+        targetId:
+          type: string
+        reason:
+          type: string
+        severity:
+          type: string
+          enum: [low, medium, high, critical]
+        city:
+          type: string
+        category:
+          $ref: '#/components/schemas/CategorySlug'
+        status:
+          $ref: '#/components/schemas/ModerationItemStatus'
+        classifierScores:
+          type: object
+          additionalProperties:
+            type: number
+          description: Classifier scores snapshot (retained 1 year).
+        reviewerId:
+          type: string
+          format: uuid
+          nullable: true
+        decidedAt:
+          $ref: '#/components/schemas/Timestamp'
+        createdAt:
+          $ref: '#/components/schemas/Timestamp'
+    ModerationPage:
+      type: object
+      required: [data, has_more]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModerationItem'
+        next_cursor:
+          type: string
+          nullable: true
+        has_more:
+          type: boolean
+    Appeal:
+      type: object
+      required: [appealId, itemId, status, createdAt]
+      properties:
+        appealId:
+          type: string
+          format: uuid
+        itemId:
+          type: string
+          format: uuid
+        grounds:
+          type: string
+        status:
+          type: string
+          enum: [open, upheld, denied]
+        decidedAt:
+          $ref: '#/components/schemas/Timestamp'
+        createdAt:
+          $ref: '#/components/schemas/Timestamp'
+    TransparencyEntry:
+      type: object
+      required: [entryId, entryType, appendedAt]
+      properties:
+        entryId:
+          type: string
+          format: uuid
+        entryType:
+          type: string
+          enum: [blocklist.appended, moderation.decision, fee.change, takedown.receipt]
+        hashOrId:
+          type: string
+          description: Blocked content hash or entity id.
+        reason:
+          type: string
+        reviewerId:
+          type: string
+          format: uuid
+          nullable: true
+        appendedAt:
+          $ref: '#/components/schemas/Timestamp'
+    TransparencyPage:
+      type: object
+      required: [data, has_more]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/TransparencyEntry'
+        next_cursor:
+          type: string
+          nullable: true
+        has_more:
+          type: boolean
+    BlocklistEntry:
+      type: object
+      required: [hashOrId, reason, appendedAt]
+      properties:
+        hashOrId:
+          type: string
+        reason:
+          type: string
+        appendedAt:
+          $ref: '#/components/schemas/Timestamp'
+    WebhookEndpoint:
+      type: object
+      required: [endpointId, targetUrl, eventTypes, status]
+      properties:
+        endpointId:
+          type: string
+          format: uuid
+        targetUrl:
+          type: string
+          format: uri
+        eventTypes:
+          type: array
+          items:
+            type: string
+            enum: [event.published, rsvp.created, checkin.verified, ad.fill, blocklist.appended]
+        status:
+          type: string
+          enum: [active, disabled]
+          description: Disabled after 5 failed attempts (backoff 1m/5m/30m/2h/12h, D-12).
+        createdAt:
+          $ref: '#/components/schemas/Timestamp'
+paths:
+  /auth/session:
+    post:
+      tags: [Auth]
+      summary: Create session
+      description: Public. Email/social identifier plus verification code. Returns bearer session token (30-day sliding) with server-side wallet binding (REQ-001).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identifier, code]
+              properties:
+                identifier:
+                  type: string
+                  description: Email, social handle, or phone number.
+                code:
+                  type: string
+                  description: One-time verification code.
+      responses:
+        '200':
+          description: Session created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '401':
+          description: Bad code or rate limited.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                invalidCode:
+                  value:
+                    code: invalid_code
+                    message: Verification code invalid or expired.
+                rateLimited:
+                  value:
+                    code: rate_limited
+                    message: Too many attempts; retry after window.
+  /auth/sms/request:
+    post:
+      tags: [Auth]
+      summary: Request guest SMS code
+      description: Public. Issues a one-time SMS code for the zero-friction guest RSVP path (REQ-040). Limit 5 SMS per hour per number (D-06); 429 returns Retry-After.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phoneNumber]
+              properties:
+                phoneNumber:
+                  type: string
+                  example: '+34612345678'
+                eventId:
+                  type: string
+                  format: uuid
+      responses:
+        '202':
+          description: Code sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [requestId, expiresAt]
+                properties:
+                  requestId:
+                    type: string
+                    format: uuid
+                  expiresAt:
+                    $ref: '#/components/schemas/Timestamp'
+        '429':
+          description: SMS rate limit (5 per hour per number).
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /auth/session/refresh:
+    post:
+      tags: [Auth]
+      summary: Refresh session
+      description: Rotates the bearer token and extends the 30-day sliding window.
+      responses:
+        '200':
+          description: Session refreshed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '401':
+          description: Session expired or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /auth/session/revoke:
+    post:
+      tags: [Auth]
+      summary: Revoke session (logout)
+      responses:
+        '204':
+          description: Session revoked.
+        '401':
+          description: Not authenticated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /groups:
+    post:
+      tags: [Groups]
+      summary: Create group
+      description: Authenticated. Creates a group; group record off-chain with optional on-chain anchor (Appendix G).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupCreate'
+      responses:
+        '201':
+          description: Group created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+                    example: active
+        '400':
+          description: Invalid geo or classifier rejection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      tags: [Groups]
+      summary: List groups
+      description: Public. Cursor-paginated group directory.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: q
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Group page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, has_more]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Group'
+                  next_cursor:
+                    type: string
+                    nullable: true
+                  has_more:
+                    type: boolean
+  /groups/{groupId}:
+    get:
+      tags: [Groups]
+      summary: Get group
+      security: []
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Group detail.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Group'
+        '404':
+          description: Group not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      tags: [Groups]
+      summary: Update group
+      description: Owner or co-organizer (scoped roles; no delete-group for co-organizers, REQ-014).
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupUpdate'
+      responses:
+        '200':
+          description: Group updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Group'
+        '401':
+          description: Unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Group not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /groups/{groupId}/members:
+    get:
+      tags: [Groups]
+      summary: List members
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Membership page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, has_more]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Membership'
+                  next_cursor:
+                    type: string
+                    nullable: true
+                  has_more:
+                    type: boolean
+    post:
+      tags: [Groups]
+      summary: Add or update member or co-organizer
+      description: Owner grants scoped co-organizer roles (REQ-014).
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId, role]
+              properties:
+                userId:
+                  type: string
+                  format: uuid
+                role:
+                  type: string
+                  enum: [admin, co_organizer, member]
+      responses:
+        '200':
+          description: Membership upserted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Membership'
+        '401':
+          description: Unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /events:
+    post:
+      tags: [Events]
+      summary: Create event
+      description: Authenticated. Geo-tagged event; passes pre-publish classifiers before flagship discovery (REQ-011). Media stored off-chain, content hash pinned (C1 createEvent).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventCreate'
+      responses:
+        '201':
+          description: Event created (published or pending_review).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  status:
+                    $ref: '#/components/schemas/EventStatus'
+                  classificationScore:
+                    type: number
+        '400':
+          description: Invalid geo or time, or classifier rejection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /events/search:
+    get:
+      tags: [Events]
+      summary: Search events
+      description: Public. Map viewport plus radius, keyword or category, date range; ranked by distance then start time (REQ-002). Public pins fuzzy about 100m until RSVP.
+      security: []
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
+        - name: lng
+          in: query
+          required: true
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
+        - name: radiusKm
+          in: query
+          schema:
+            type: number
+            minimum: 0.1
+            maximum: 100
+            default: 5
+          description: Search radius in km (tiers e.g. 1/5/25/50/100).
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: category
+          in: query
+          schema:
+            $ref: '#/components/schemas/CategorySlug'
+        - name: tags
+          in: query
+          schema:
+            type: string
+          description: Comma-separated tags; normalized exact match (REQ-015 rule).
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Event page (cursor envelope).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventPage'
+        '400':
+          description: Invalid geo or cursor.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Read rate limit (60 per min per IP).
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /events/{eventId}:
+    get:
+      tags: [Events]
+      summary: Get event
+      description: Public. Includes ad label where a sponsored slot applies (REQ-003).
+      security: []
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Event detail.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '404':
+          description: Event not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      tags: [Events]
+      summary: Update event
+      description: Organizer only. Re-runs classifiers; content hash updated on-chain (C1 updateHash).
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventUpdate'
+      responses:
+        '200':
+          description: Event updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '401':
+          description: Unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Event not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags: [Events]
+      summary: Cancel event
+      description: Organizer cancel. Paid events trigger automatic full refunds from escrow within 7 days, protocol fee included (REQ-069).
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Event cancelled.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+                    example: cancelled
+        '401':
+          description: Unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Event not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /events/{eventId}/rsvp:
+    post:
+      tags: [Events]
+      summary: RSVP (authenticated or guest SMS)
+      description: Authenticated session OR guest SMS code (REQ-040 zero-friction path). Idempotent via Idempotency-Key (24h replay). Gasless via paymaster; count converges under 5s. Full events return event_full and waitlist the RSVP.
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [yes, no]
+                smsCode:
+                  type: string
+                  description: Guest SMS verification code (guest path only).
+                guestContact:
+                  type: string
+                  description: Guest phone or email the code was sent to.
+      responses:
+        '200':
+          description: RSVP recorded (idempotent replay returns the original body).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rsvp'
+        '409':
+          description: Event full (waitlisted) or idempotency conflict.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Write rate limit (30 per min per wallet) or SMS limit.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags: [Events]
+      summary: Cancel own RSVP
+      description: Cancellation up to event start; count converges within 5s (REQ-004).
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: RSVP cancelled.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [eventId, attendeeCount]
+                properties:
+                  eventId:
+                    type: string
+                    format: uuid
+                  attendeeCount:
+                    type: integer
+        '401':
+          description: Unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: RSVP or event not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /events/{eventId}/rsvps:
+    get:
+      tags: [Events]
+      summary: List RSVPs (organizer)
+      description: Organizer view with cap and waitlist state (REQ-010).
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: RSVP page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, has_more]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Rsvp'
+                  next_cursor:
+                    type: string
+                    nullable: true
+                  has_more:
+                    type: boolean
+        '401':
+          description: Organizer auth required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /events/{eventId}/checkin:
+    post:
+      tags: [Events]
+      summary: Check in attendee
+      description: Organizer session. QR scan or organizer-entered code; creates a pending attendance record feeding reputation (REQ-005, REQ-023). Idempotent.
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [qrPayload]
+              properties:
+                code:
+                  type: string
+                  description: Organizer-entered fallback code.
+                qrPayload:
+                  type: string
+                  description: Signed ticket QR payload.
+      responses:
+        '200':
+          description: Attendance recorded.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [attendanceId, reputationPending]
+                properties:
+                  attendanceId:
+                    type: string
+                    format: uuid
+                  reputationPending:
+                    type: boolean
+        '401':
+          description: Organizer auth required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Event or ticket not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /events/{eventId}/tickets:
+    post:
+      tags: [Tickets]
+      summary: Purchase or mint ticket
+      description: Authenticated. Card or fiat intake where available, gasless; settles instantly, mints signed-QR ticket; protocol ticket fee routes at purchase (default 1 percent minimal, adjustable per scope, REQ-035). Funds stay in on-chain escrow until clean completion. Idempotent.
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tierId]
+              properties:
+                tierId:
+                  type: string
+                  format: uuid
+      responses:
+        '201':
+          description: Ticket minted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticketId, qrPayload, status]
+                properties:
+                  ticketId:
+                    type: string
+                    format: uuid
+                  qrPayload:
+                    type: string
+                  status:
+                    type: string
+                    example: minted
+        '409':
+          description: Sold out or insufficient funds.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /tickets:
+    get:
+      tags: [Tickets]
+      summary: List my tickets
+      description: Buyer wallet of QR tickets (participant track).
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Ticket page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketPage'
+  /tickets/{ticketId}:
+    get:
+      tags: [Tickets]
+      summary: Get ticket
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Ticket detail.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '404':
+          description: Ticket not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /tickets/validate:
+    post:
+      tags: [Tickets]
+      summary: Validate ticket QR
+      description: Organizer session. Offline-capable validation of the signed payload with sequenced sync; duplicate scans rejected; each valid scan marks attendance verified (REQ-036).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [qrPayload, eventId]
+              properties:
+                qrPayload:
+                  type: string
+                eventId:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Validation result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [valid, attendanceId]
+                properties:
+                  valid:
+                    type: boolean
+                  reason:
+                    type: string
+                    example: ok
+                  attendanceId:
+                    type: string
+                    format: uuid
+                    nullable: true
+        '401':
+          description: Organizer auth required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Duplicate scan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                dupe:
+                  value:
+                    code: duplicate_scan
+                    message: Ticket already scanned at this event.
+  /tickets/{ticketId}/transfer:
+    post:
+      tags: [Tickets]
+      summary: Transfer ticket
+      description: On-ledger transfer capped at face value; above-face resale blocked by contract rule (REQ-038).
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [toUserId]
+              properties:
+                toUserId:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Ticket transferred.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '409':
+          description: Transfer not allowed (policy or cap).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /tickets/{ticketId}/refund:
+    post:
+      tags: [Tickets]
+      summary: Refund ticket (attendee cancel)
+      description: Applies the tier refund rule immutable since first sale (REQ-070). No-show without cancel or check-in is not refunded (REQ-071).
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Refund processed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticketId, refundedUsdc, status]
+                properties:
+                  ticketId:
+                    type: string
+                    format: uuid
+                  refundedUsdc:
+                    $ref: '#/components/schemas/UsdcAmount'
+                  status:
+                    type: string
+                    example: refunded
+        '409':
+          description: Refund not allowed under the tier rule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /campaigns:
+    post:
+      tags: [Ads]
+      summary: Create campaign
+      description: Authenticated advertiser (allowlisted). Flat static banner; keyword set plus geo targeting plus max bid plus budgets in integer USDC (REQ-015). Escrow funding unlocks only after creative approval (REQ-019).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, keywords, geo, maxBidUsdc, budgetUsdc, creative]
+              properties:
+                name:
+                  type: string
+                landingUrl:
+                  type: string
+                  format: uri
+                creative:
+                  type: string
+                keywords:
+                  type: array
+                  items:
+                    type: string
+                geo:
+                  $ref: '#/components/schemas/GeoPoint'
+                categories:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/CategorySlug'
+                maxBidUsdc:
+                  $ref: '#/components/schemas/UsdcAmount'
+                budgetUsdc:
+                  $ref: '#/components/schemas/UsdcAmount'
+                dailyBudgetUsdc:
+                  $ref: '#/components/schemas/UsdcAmount'
+      responses:
+        '201':
+          description: Campaign created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [campaignId, escrowAddress, status]
+                properties:
+                  campaignId:
+                    type: string
+                    format: uuid
+                  escrowAddress:
+                    type: string
+                  status:
+                    $ref: '#/components/schemas/CampaignStatus'
+        '400':
+          description: Invalid geo or creative rejected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      tags: [Ads]
+      summary: List campaigns
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Campaign page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, has_more]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Campaign'
+                  next_cursor:
+                    type: string
+                    nullable: true
+                  has_more:
+                    type: boolean
+  /campaigns/{campaignId}:
+    get:
+      tags: [Ads]
+      summary: Get campaign
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Campaign detail.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Campaign'
+        '404':
+          description: Campaign not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      tags: [Ads]
+      summary: Update campaign
+      description: Edit bids, budgets, targeting, or resume a paused campaign (status active or paused).
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                name:
+                  type: string
+                maxBidUsdc:
+                  $ref: '#/components/schemas/UsdcAmount'
+                dailyBudgetUsdc:
+                  $ref: '#/components/schemas/UsdcAmount'
+                keywords:
+                  type: array
+                  items:
+                    type: string
+                geo:
+                  $ref: '#/components/schemas/GeoPoint'
+                status:
+                  type: string
+                  enum: [active, paused]
+      responses:
+        '200':
+          description: Campaign updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Campaign'
+        '404':
+          description: Campaign not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /campaigns/{campaignId}/fund:
+    post:
+      tags: [Ads]
+      summary: Fund campaign escrow
+      description: Locks USDC budget in the on-chain ad-escrow contract (EscrowVault.lock, D.3). Idempotent.
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amountUsdc]
+              properties:
+                amountUsdc:
+                  $ref: '#/components/schemas/UsdcAmount'
+      responses:
+        '200':
+          description: Escrow funded.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [campaignId, escrowBalance]
+                properties:
+                  campaignId:
+                    type: string
+                    format: uuid
+                  escrowBalance:
+                    $ref: '#/components/schemas/UsdcAmount'
+        '402':
+          description: Insufficient funds.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /campaigns/{campaignId}/pause:
+    post:
+      tags: [Ads]
+      summary: Pause campaign
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                campaignId:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Campaign paused.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [campaignId, status]
+                properties:
+                  campaignId:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+                    example: paused
+        '404':
+          description: Campaign not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Already paused.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /campaigns/{campaignId}/withdraw:
+    post:
+      tags: [Ads]
+      summary: Withdraw unspent escrow
+      description: Pull-only withdrawal settling within one L2 confirmation window (REQ-021). Idempotent.
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amountUsdc]
+              properties:
+                amountUsdc:
+                  $ref: '#/components/schemas/UsdcAmount'
+      responses:
+        '200':
+          description: Escrow withdrawn.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [campaignId, withdrawnUsdc]
+                properties:
+                  campaignId:
+                    type: string
+                    format: uuid
+                  withdrawnUsdc:
+                    $ref: '#/components/schemas/UsdcAmount'
+        '409':
+          description: Insufficient escrow or idempotency conflict.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /campaigns/{campaignId}/report:
+    get:
+      tags: [Ads]
+      summary: Campaign report
+      description: Aggregate-only metrics, no attendee PII (REQ-020). Spend equals impressions times fixed price; remaining equals escrow minus spend.
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Aggregate report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CampaignReport'
+        '404':
+          description: Campaign not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Report rate limit.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /reports:
+    post:
+      tags: [Moderation]
+      summary: File a report
+      description: Session or guest SMS. Reports an event or ad with reason plus optional evidence; acknowledgment within 60s (REQ-007).
+      security:
+        - {}
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [targetType, targetId, reason]
+              properties:
+                targetType:
+                  type: string
+                  enum: [event, ad, user]
+                targetId:
+                  type: string
+                reason:
+                  type: string
+                  enum: [spam, scam, illegal, unsafe, other]
+                evidence:
+                  type: string
+                smsCode:
+                  type: string
+                  description: Guest SMS code when unauthenticated.
+      responses:
+        '201':
+          description: Report accepted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '429':
+          description: Rate limited.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /moderation/queue:
+    get:
+      tags: [Moderation]
+      summary: Review queue
+      description: Moderator console (REQ-066). Four queues with severity, city, category, and age filters, oldest-first default. SLAs per REQ-068.
+      parameters:
+        - name: queue
+          in: query
+          schema:
+            type: string
+            enum: [pre_publish, community_reports, legal_takedown, appeals]
+        - name: severity
+          in: query
+          schema:
+            type: string
+            enum: [low, medium, high, critical]
+        - name: city
+          in: query
+          schema:
+            type: string
+        - name: category
+          in: query
+          schema:
+            $ref: '#/components/schemas/CategorySlug'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Moderation page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModerationPage'
+        '401':
+          description: Moderator auth required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /moderation/items/{itemId}:
+    get:
+      tags: [Moderation]
+      summary: Get moderation item
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Item detail.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModerationItem'
+        '404':
+          description: Item not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /moderation/items/{itemId}/actions:
+    post:
+      tags: [Moderation]
+      summary: Moderate item
+      description: Approve-to-publish, reject with reason code, hide from flagship, append hash or ID to the signed blocklist, or escalate to legal review (REQ-067). Every action writes reviewer ID plus timestamp to the transparency log.
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action:
+                  type: string
+                  enum: [approve, reject, hide, blocklist, escalate]
+                reasonCode:
+                  type: string
+      responses:
+        '200':
+          description: Action applied.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModerationItem'
+        '401':
+          description: Moderator auth required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Item not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /moderation/appeals:
+    get:
+      tags: [Moderation]
+      summary: List appeals
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Appeal page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, has_more]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Appeal'
+                  next_cursor:
+                    type: string
+                    nullable: true
+                  has_more:
+                    type: boolean
+    post:
+      tags: [Moderation]
+      summary: File appeal
+      description: Creator appeals a moderation decision; decided under 48h (REQ-068).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [itemId, grounds]
+              properties:
+                itemId:
+                  type: string
+                  format: uuid
+                grounds:
+                  type: string
+      responses:
+        '201':
+          description: Appeal opened.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appeal'
+  /moderation/appeals/{appealId}:
+    get:
+      tags: [Moderation]
+      summary: Get appeal
+      parameters:
+        - name: appealId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Appeal detail.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appeal'
+        '404':
+          description: Appeal not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /transparency/log:
+    get:
+      tags: [Transparency]
+      summary: Read transparency log
+      description: Public, append-only, indefinite retention. Signed blocklist appends, moderation decisions, fee changes, takedown receipts (REQ-025).
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: entryType
+          in: query
+          schema:
+            type: string
+            enum: [blocklist.appended, moderation.decision, fee.change, takedown.receipt]
+      responses:
+        '200':
+          description: Transparency page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransparencyPage'
+  /transparency/log/{entryId}:
+    get:
+      tags: [Transparency]
+      summary: Get log entry
+      security: []
+      parameters:
+        - name: entryId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Log entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransparencyEntry'
+        '404':
+          description: Entry not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /blocklist:
+    get:
+      tags: [Transparency]
+      summary: Read signed blocklist
+      description: Public read of hash and ID blocklist consumed by flagship client and indexer; enforced (hide) within 1h of append (REQ-026, OQ-4 default).
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Blocklist page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, has_more]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BlocklistEntry'
+                  next_cursor:
+                    type: string
+                    nullable: true
+                  has_more:
+                    type: boolean
+  /users/me:
+    get:
+      tags: [Auth]
+      summary: Get own profile and reputation
+      description: Own reputation score and verified-attendance versus no-show history (REQ-006).
+      responses:
+        '200':
+          description: Profile.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/UserSummary'
+                  - type: object
+                    properties:
+                      verifiedAttendances:
+                        type: integer
+                      noShows:
+                        type: integer
+        '401':
+          description: Not authenticated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /webhooks/endpoints:
+    post:
+      tags: [Webhooks]
+      summary: Register webhook endpoint
+      description: Registers a target URL with per-endpoint secret for HMAC-SHA256 verification (D-11).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [targetUrl, eventTypes]
+              properties:
+                targetUrl:
+                  type: string
+                  format: uri
+                eventTypes:
+                  type: array
+                  items:
+                    type: string
+                    enum: [event.published, rsvp.created, checkin.verified, ad.fill, blocklist.appended]
+      responses:
+        '201':
+          description: Endpoint registered; returns the signing secret (shown once).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/WebhookEndpoint'
+                  - type: object
+                    properties:
+                      secret:
+                        type: string
+    get:
+      tags: [Webhooks]
+      summary: List webhook endpoints
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Endpoint page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, has_more]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WebhookEndpoint'
+                  next_cursor:
+                    type: string
+                    nullable: true
+                  has_more:
+                    type: boolean
+  /webhooks/endpoints/{endpointId}:
+    delete:
+      tags: [Webhooks]
+      summary: Delete webhook endpoint
+      parameters:
+        - name: endpointId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Endpoint deleted.
+        '404':
+          description: Endpoint not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+webhooks:
+  event.published:
+    post:
+      summary: event.published delivery
+      description: Sent when an event passes classifiers and publishes. Signed with X-Signature HMAC-SHA256 over the raw body (D-11); 5 attempts, backoff 1m/5m/30m/2h/12h (D-12).
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eventId, publishedAt]
+              properties:
+                eventId:
+                  type: string
+                  format: uuid
+                publishedAt:
+                  $ref: '#/components/schemas/Timestamp'
+      responses:
+        '200':
+          description: Delivery acknowledged.
+  rsvp.created:
+    post:
+      summary: rsvp.created delivery
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rsvpId, eventId, createdAt]
+              properties:
+                rsvpId:
+                  type: string
+                  format: uuid
+                eventId:
+                  type: string
+                  format: uuid
+                createdAt:
+                  $ref: '#/components/schemas/Timestamp'
+      responses:
+        '200':
+          description: Delivery acknowledged.
+  checkin.verified:
+    post:
+      summary: checkin.verified delivery
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [attendanceId, eventId, verifiedAt]
+              properties:
+                attendanceId:
+                  type: string
+                  format: uuid
+                eventId:
+                  type: string
+                  format: uuid
+                verifiedAt:
+                  $ref: '#/components/schemas/Timestamp'
+      responses:
+        '200':
+          description: Delivery acknowledged.
+  ad.fill:
+    post:
+      summary: ad.fill delivery
+      description: Billable fill accounting; fee-split routes the parameterized cut to treasury (REQ-018).
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [campaignId, eventId, bidUsdc, feeUsdc]
+              properties:
+                campaignId:
+                  type: string
+                  format: uuid
+                eventId:
+                  type: string
+                  format: uuid
+                bidUsdc:
+                  $ref: '#/components/schemas/UsdcAmount'
+                feeUsdc:
+                  $ref: '#/components/schemas/UsdcAmount'
+      responses:
+        '200':
+          description: Delivery acknowledged.
+  blocklist.appended:
+    post:
+      summary: blocklist.appended delivery
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hashOrId, reason, appendedAt]
+              properties:
+                hashOrId:
+                  type: string
+                reason:
+                  type: string
+                appendedAt:
+                  $ref: '#/components/schemas/Timestamp'
+      responses:
+        '200':
+          description: Delivery acknowledged.

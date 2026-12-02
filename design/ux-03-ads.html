@@ -6,29 +6,32 @@
 <title>Meetup Killer - Ads, Trust + Me - Storyboard</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/snowpact/html-flow-board@main/flowboard.css">
 <script src="https://cdn.jsdelivr.net/gh/snowpact/html-flow-board@main/flowboard.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>.mk-leaf{height:150px;border-radius:12px;margin-bottom:8px;z-index:0;background:#E4E1F0;}.leaflet-container{border-radius:12px;font-family:inherit;font-size:11px;}</style>
 <style>
-:root{--mk-primary:#1F3B61;--mk-bg:#F6F7F9;--mk-text:#16202E;--mk-muted:#5B6B80;--mk-border:#E2E7EE;--mk-ok:#1E7E46;--mk-warn:#9A5B00;--mk-err:#B3261E;}
+:root{--mk-primary:#7565B3;--mk-ink:#5E4FA3;--mk-accent:#2FA39A;--mk-rose:#C2496B;--mk-amber:#B97F00;--mk-bg:#F5F4F8;--mk-text:#2A2833;--mk-muted:#6F6C7D;--mk-border:#E4E2EA;--mk-ok:#2E7D5B;--mk-warn:#A86A00;--mk-err:#BE3B4D;}
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--mk-bg);color:var(--mk-text);}
-.mk-top{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#1F3B61;color:#fff;border-radius:12px;margin-bottom:10px;font-weight:700;font-size:15px;}
+.mk-top{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#5E4FA3;color:#fff;border-radius:12px;margin-bottom:10px;font-weight:700;font-size:15px;}
 .mk-top small{font-weight:400;opacity:.8;font-size:11px;}
-.mk-search{background:#fff;border:1px solid #E2E7EE;border-radius:12px;padding:8px 10px;font-size:13px;color:#5B6B80;margin-bottom:8px;}
-.mk-map{background:#DCE6F2;border-radius:12px;min-height:150px;position:relative;padding:10px;margin-bottom:8px;overflow:hidden;}
-.mk-pin{position:absolute;background:#1F3B61;color:#fff;font-size:11px;font-weight:700;border-radius:12px;padding:4px 8px;}
-.mk-ad{border:1px dashed #E2E7EE;background:#FFF8E6;border-radius:12px;padding:8px;font-size:12px;margin-bottom:8px;}
-.mk-cta{background:#1F3B61;color:#fff;border-radius:12px;text-align:center;padding:11px;font-weight:700;font-size:14px;margin-top:8px;}
-.mk-ghost{background:#fff;border:1px solid #1F3B61;color:#1F3B61;border-radius:12px;text-align:center;padding:10px;font-weight:600;font-size:13px;margin-top:8px;}
-.mk-note{font-size:11px;color:#5B6B80;margin-top:6px;line-height:1.45;}
+.mk-search{background:#fff;border:1px solid #E4E2EA;border-radius:12px;padding:8px 10px;font-size:13px;color:#6F6C7D;margin-bottom:8px;}
+.mk-map{background:#E4E1F0;border-radius:12px;min-height:150px;position:relative;padding:10px;margin-bottom:8px;overflow:hidden;}
+.mk-pin{position:absolute;background:#5E4FA3;color:#fff;font-size:11px;font-weight:700;border-radius:12px;padding:4px 8px;}
+.mk-ad{border:1px dashed #E4E2EA;background:#FFF8E6;border-radius:12px;padding:8px;font-size:12px;margin-bottom:8px;}
+.mk-cta{background:#5E4FA3;color:#fff;border-radius:12px;text-align:center;padding:11px;font-weight:700;font-size:14px;margin-top:8px;}
+.mk-ghost{background:#fff;border:1px solid #5E4FA3;color:#5E4FA3;border-radius:12px;text-align:center;padding:10px;font-weight:600;font-size:13px;margin-top:8px;}
+.mk-note{font-size:11px;color:#6F6C7D;margin-top:6px;line-height:1.45;}
 .mk-row{display:flex;gap:8px;}.mk-row>div{flex:1;}
-.mk-badge{display:inline-block;font-size:10px;font-weight:700;border-radius:999px;padding:2px 8px;background:#E8EEF6;color:#1F3B61;}
-.mk-badge.ok{background:#E3F3E8;color:#1E7E46;}.mk-badge.warn{background:#FFF0D6;color:#9A5B00;}.mk-badge.err{background:#FBE3E1;color:#B3261E;}
-.mk-qr{background:#fff;border:2px solid #1F3B61;border-radius:12px;min-height:120px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#1F3B61;font-weight:700;margin:8px 0;}
-.mk-field{border:1px solid #E2E7EE;border-radius:12px;padding:8px 10px;font-size:13px;background:#fff;margin:4px 0;}
-.mk-skel{background:#E7ECF3;border-radius:8px;height:12px;margin:6px 0;}
-.mk-err-box{background:#FDECEA;border:1px solid #F5B5B0;border-radius:12px;padding:10px;font-size:12px;color:#B3261E;}
-.mk-ok-box{background:#E7F5EB;border:1px solid #A9DDBB;border-radius:12px;padding:10px;font-size:12px;color:#1E7E46;}
-.mk-warn-box{background:#FFF4DC;border:1px solid #ECD194;border-radius:12px;padding:10px;font-size:12px;color:#9A5B00;}
-.mk-tabs{display:flex;gap:6px;margin-bottom:8px;}.mk-tab{flex:1;text-align:center;font-size:11px;font-weight:700;padding:7px;border-radius:12px;background:#EDF1F7;color:#5B6B80;}.mk-tab.on{background:#1F3B61;color:#fff;}
-.mk-small{font-size:11px;color:#5B6B80;line-height:1.5;}
+.mk-badge{display:inline-block;font-size:10px;font-weight:700;border-radius:999px;padding:2px 8px;background:#ECE9F7;color:#5E4FA3;}
+.mk-badge.ok{background:#E2F2EA;color:#2E7D5B;}.mk-badge.warn{background:#FFF0D6;color:#A86A00;}.mk-badge.err{background:#FBE7EA;color:#BE3B4D;}
+.mk-qr{background:#fff;border:2px solid #5E4FA3;border-radius:12px;min-height:120px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#5E4FA3;font-weight:700;margin:8px 0;}
+.mk-field{border:1px solid #E4E2EA;border-radius:12px;padding:8px 10px;font-size:13px;background:#fff;margin:4px 0;}
+.mk-skel{background:#E7E4F0;border-radius:8px;height:12px;margin:6px 0;}
+.mk-err-box{background:#FCEDEF;border:1px solid #F2B9C4;border-radius:12px;padding:10px;font-size:12px;color:#BE3B4D;}
+.mk-ok-box{background:#E2F2EA;border:1px solid #A9DCC3;border-radius:12px;padding:10px;font-size:12px;color:#2E7D5B;}
+.mk-warn-box{background:#FFF4DC;border:1px solid #ECD194;border-radius:12px;padding:10px;font-size:12px;color:#A86A00;}
+.mk-tabs{display:flex;gap:6px;margin-bottom:8px;}.mk-tab{flex:1;text-align:center;font-size:11px;font-weight:700;padding:7px;border-radius:12px;background:#ECEAF2;color:#6F6C7D;}.mk-tab.on{background:#5E4FA3;color:#fff;}
+.mk-small{font-size:11px;color:#6F6C7D;line-height:1.5;}
 h4.mk-h{margin:0 0 6px;font-size:14px;}
 </style>
 </head>
@@ -40,12 +43,12 @@ FlowBoard.init({
   project: {
     name: `Meetup Killer - Ads, Trust + Me`,
     epics: [
-      { id: 'ads', label: `Advertise`, color: '#1F3B61' },
-      { id: 'trust', label: `Moderation`, color: '#9A3B2E' },
-      { id: 'me', label: `Profile + alerts`, color: '#2E7D6F' },
+      { id: 'ads', label: `Advertise`, color: '#5E4FA3' },
+      { id: 'trust', label: `Moderation`, color: '#C2496B' },
+      { id: 'me', label: `Profile + alerts`, color: '#2FA39A' },
     ],
     screens: [
-    { id: 'a-build', title: `01 Campaign builder + quote`, epic: 'ads', epics: ['ads'], preset: 'custom', format: 'phone', notes: `REQ-015 name, URL, creative, keywords, geo radius, max bid, budgets. Fixed-price quote before funding.`, content: `<h4 class="mk-h">New campaign</h4><div class="mk-field">Name: Dive school spring</div><div class="mk-field">Keywords: diving, snorkel - radius 10 km</div><div class="mk-field">Max bid 2.00 USDC - total 200 USDC</div><div class="mk-ok-box"><b>Fixed quote:</b> 200 USDC locks at funding - 5 percent protocol share included - no surprise charges</div><div class="mk-cta">Fund escrow</div>` },
+    { id: 'a-build', title: `01 Campaign builder + quote`, epic: 'ads', epics: ['ads'], preset: 'custom', format: 'phone', notes: `REQ-015 name, URL, creative, keywords, geo radius, max bid, budgets. Fixed-price quote before funding.`, content: `<h4 class="mk-h">New campaign</h4><div class="mk-field">Name: Dive school spring</div><div class="mk-field">Keywords: diving, snorkel - radius 10 km</div><div class="mk-leaf" id="map-geo" style="height:110px;"></div><div class="mk-field">Max bid 2.00 USDC - total 200 USDC</div><div class="mk-ok-box"><b>Fixed quote:</b> 200 USDC locks at funding - 5 percent protocol share included - no surprise charges</div><div class="mk-cta">Fund escrow</div>` },
     { id: 'a-fund', title: `02 Escrow funding`, epic: 'ads', epics: ['ads'], preset: 'custom', format: 'phone', notes: `REQ-016/018 USDC into on-chain ad-escrow on Base; clearing atomic; overdrawn bids return insufficient escrow.`, content: `<h4 class="mk-h">Fund escrow</h4><div class="mk-field"><b>200 USDC</b> - card or fiat onramp where available</div><div class="mk-ok-box">Budget locks in the on-chain escrow contract. Highest eligible bid wins the slot; spend debits per fill.</div><div class="mk-cta">Lock 200 USDC</div><div class="mk-note">Withdraw unspent anytime; settles within one L2 window. Deterministic clearing, auditable per block.</div>` },
     { id: 'a-report', title: `03 Reports, no PII`, epic: 'ads', epics: ['ads'], preset: 'custom', format: 'phone', notes: `REQ-020 impressions, clicks, verified attendances, spend, remaining. Aggregate only, zero attendee PII.`, content: `<div class="mk-top">Dive school <small>report</small></div><div class="mk-row"><div class="mk-field"><b>1,204</b><br><span class="mk-small">impressions</span></div><div class="mk-field"><b>96</b><br><span class="mk-small">clicks</span></div></div><div class="mk-row"><div class="mk-field"><b>31</b><br><span class="mk-small">verified visits</span></div><div class="mk-field"><b>142.50</b><br><span class="mk-small">spent / 57.50 left</span></div></div><div class="mk-note">Aggregates only. No names, no contacts, no attendee identity ever leaves the platform.</div>` },
     { id: 'a-broke', title: `04 Insufficient escrow`, epic: 'ads', epics: ['ads'], preset: 'custom', format: 'phone', notes: `Escrow race: balance checked atomically; overdrawn bids return insufficient escrow, no partial fills.`, content: `<div class="mk-err-box"><b>Budget exhausted mid-auction</b><br>Campaign paused on 3 slots - 0.40 USDC short of next bid.</div><div class="mk-cta">Top up escrow</div><div class="mk-ghost">Pause campaign + withdraw rest</div><div class="mk-note">No partial fills. Withdrawal settles within one L2 confirmation window.</div>` },
@@ -66,6 +69,11 @@ FlowBoard.init({
     ],
   },
 });
+;(function(){
+function mk(id,view,zoom,markers,circle){var el=document.getElementById(id);if(!el||typeof L==='undefined')return;try{var m=L.map(id,{scrollWheelZoom:false,dragging:false,zoomControl:false}).setView(view,zoom);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(m);(markers||[]).forEach(function(s){L.marker([s[0],s[1]]).addTo(m).bindTooltip(s[2]);});if(circle){L.circle(circle,{radius:5000,color:'#7565B3',weight:2,fillOpacity:0.08}).addTo(m);}setTimeout(function(){m.invalidateSize();},400);}catch(e){}}
+mk('map-geo',[28.32,-16.55],10,[],[28.4636,-16.2518]);
+})();
+
 </script>
 </body>
 </html>

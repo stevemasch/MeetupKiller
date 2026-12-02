@@ -1,6 +1,6 @@
 # Flows 01 — Participant side (Tenerife MVP)
 
-Source: PRD v2.0 (REQ-001–008, REQ-023, REQ-034–036, REQ-040, REQ-044). Owner directive: minimize friction, hide all complexity. Tokens: light theme, primary #1F3B61, radius 12px, system fonts, 390px mobile-first, English copy.
+Source: PRD v2.0 (REQ-001–008, REQ-023, REQ-034–036, REQ-040, REQ-044). Owner directive: minimize friction, hide all complexity. Tokens: light theme, primary #7565B3 (ink #5E4FA3), radius 12px, system fonts, 390px mobile-first, English copy.
 
 ## Journey map (happy path)
 
